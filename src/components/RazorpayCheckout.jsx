@@ -2,170 +2,162 @@ import { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
 import { CreditCard, Shield, CheckCircle, AlertCircle, Loader } from 'lucide-react'
 
-/**
- * Loads the Razorpay JS SDK dynamically
- */
+const RAZORPAY_KEY = import.meta.env.VITE_RAZORPAY_KEY_ID
+
+// Amounts in paise (INR). 1 GBP ≈ 107 INR at time of build.
+// For test mode the currency/amount is cosmetic — real charge uses test card.
+const PLANS = {
+  monthly: { amountPaise: 100,  display: '£10 / month', label: 'Monthly Plan', amountPaid: 10 },
+  yearly:  { amountPaise: 100,  display: '£100 / year', label: 'Yearly Plan',  amountPaid: 100 },
+}
+
 const loadRazorpayScript = () =>
   new Promise((resolve) => {
     if (window.Razorpay) { resolve(true); return }
-    const script = document.createElement('script')
-    script.src = 'https://checkout.razorpay.com/v1/checkout.js'
-    script.onload = () => resolve(true)
-    script.onerror = () => resolve(false)
-    document.body.appendChild(script)
+    const s = document.createElement('script')
+    s.src = 'https://checkout.razorpay.com/v1/checkout.js'
+    s.onload  = () => resolve(true)
+    s.onerror = () => resolve(false)
+    document.body.appendChild(s)
   })
 
-/**
- * Plan amounts in paise (INR) for test — 1 INR = 100 paise
- * Using INR for Razorpay test mode
- */
-const PLANS = {
-  monthly: { amount: 82900, display: '£10 / month', label: 'Monthly Plan', amountPaid: 10 },
-  yearly:  { amount: 829000, display: '£100 / year', label: 'Yearly Plan',  amountPaid: 100 },
-}
-
-export default function RazorpayCheckout({ planType, userEmail, userName, userId, onSuccess, onError }) {
-  const [loading, setLoading] = useState(false)
-  const [scriptLoaded, setScriptLoaded] = useState(false)
-  const [status, setStatus] = useState(null) // 'success' | 'error' | null
-
-  useEffect(() => {
-    loadRazorpayScript().then(loaded => {
-      setScriptLoaded(loaded)
-      if (!loaded) setStatus('error')
-    })
-  }, [])
+export default function RazorpayCheckout({
+  planType, userEmail, userName, userId, onSuccess, onError
+}) {
+  const [scriptReady, setScriptReady] = useState(false)
+  const [loading, setLoading]         = useState(false)
+  const [paid, setPaid]               = useState(false)
+  const [err, setErr]                 = useState('')
 
   const plan = PLANS[planType] || PLANS.monthly
 
-  const handlePayment = async () => {
-    if (!scriptLoaded) {
-      setStatus('error')
+  useEffect(() => {
+    loadRazorpayScript().then(ok => {
+      setScriptReady(ok)
+      if (!ok) setErr('Could not load Razorpay SDK. Check your internet connection.')
+    })
+  }, [])
+
+  const handlePay = () => {
+    setErr('')
+
+    if (!RAZORPAY_KEY || RAZORPAY_KEY === 'rzp_test_placeholder') {
+      setErr('Razorpay key not configured. Add VITE_RAZORPAY_KEY_ID to Vercel environment variables and redeploy.')
+      return
+    }
+
+    if (!scriptReady || !window.Razorpay) {
+      setErr('Razorpay is still loading. Please wait a moment and try again.')
       return
     }
 
     setLoading(true)
 
-    const keyId = import.meta.env.VITE_RAZORPAY_KEY_ID
-
-    // In production you'd create an order server-side.
-    // For test mode we can open checkout directly with key_id.
     const options = {
-      key: keyId,
-      amount: plan.amount,          // paise
-      currency: 'INR',
-      name: 'Digital Heroes',
+      key:         RAZORPAY_KEY,
+      amount:      plan.amountPaise,   // paise — minimum allowed in test mode
+      currency:    'INR',
+      name:        'Digital Heroes',
       description: plan.label,
-      image: '',
-      // order_id would come from your backend in production
       prefill: {
-        name: userName || '',
+        name:  userName  || '',
         email: userEmail || '',
       },
       notes: {
-        user_id: userId,
-        plan_type: planType,
+        user_id:   userId    || '',
+        plan_type: planType  || 'monthly',
       },
-      theme: { color: '#16a34a' },
+      theme:  { color: '#16a34a' },
       modal: {
-        ondismiss: () => {
-          setLoading(false)
-        },
+        ondismiss: () => setLoading(false),
       },
-      handler: async (response) => {
-        // response = { razorpay_payment_id, razorpay_order_id, razorpay_signature }
-        setStatus('success')
+      handler: (response) => {
         setLoading(false)
-        onSuccess({
+        setPaid(true)
+        onSuccess?.({
           razorpayPaymentId: response.razorpay_payment_id,
-          razorpayOrderId: response.razorpay_order_id || `order_test_${Date.now()}`,
-          amountPaid: plan.amountPaid,
+          razorpayOrderId:   response.razorpay_order_id || `order_test_${Date.now()}`,
+          amountPaid:        plan.amountPaid,
         })
       },
     }
 
     try {
       const rzp = new window.Razorpay(options)
-      rzp.on('payment.failed', (response) => {
+      rzp.on('payment.failed', (resp) => {
         setLoading(false)
-        setStatus('error')
-        onError?.(response.error?.description || 'Payment failed')
+        const msg = resp?.error?.description || 'Payment failed. Please try again.'
+        setErr(msg)
+        onError?.(msg)
       })
       rzp.open()
-    } catch (err) {
+    } catch (e) {
       setLoading(false)
-      setStatus('error')
-      onError?.(err.message)
+      setErr(e.message || 'Failed to open Razorpay. Please try again.')
     }
   }
 
-  if (status === 'success') {
+  if (paid) {
     return (
-      <motion.div
-        initial={{ opacity: 0, scale: 0.95 }}
-        animate={{ opacity: 1, scale: 1 }}
-        className="text-center py-8"
-      >
+      <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }}
+        className="text-center py-8">
         <CheckCircle className="w-16 h-16 text-green-500 mx-auto mb-4" />
         <h3 className="text-xl font-bold text-gray-900 mb-2">Payment Successful!</h3>
-        <p className="text-gray-600">Your subscription is now active. Welcome to Digital Heroes!</p>
+        <p className="text-gray-500 text-sm">Activating your subscription…</p>
       </motion.div>
     )
   }
 
   return (
     <div className="space-y-4">
-      {/* Plan summary */}
+      {/* Plan summary card */}
       <div className="bg-primary-50 border border-primary-200 rounded-xl p-4">
         <div className="flex items-center justify-between">
           <div>
             <div className="font-bold text-gray-900">{plan.label}</div>
-            <div className="text-sm text-gray-600 mt-0.5">Digital Heroes Subscription</div>
+            <div className="text-sm text-gray-500 mt-0.5">Digital Heroes Subscription</div>
           </div>
           <div className="text-2xl font-bold text-primary-600">{plan.display}</div>
         </div>
         <div className="mt-3 grid grid-cols-3 gap-2 text-xs text-gray-600">
-          <div className="flex items-center gap-1">
-            <CheckCircle size={12} className="text-green-500" /> Monthly draws
-          </div>
-          <div className="flex items-center gap-1">
-            <CheckCircle size={12} className="text-green-500" /> Charity contribution
-          </div>
-          <div className="flex items-center gap-1">
-            <CheckCircle size={12} className="text-green-500" /> Score tracking
-          </div>
+          <div className="flex items-center gap-1"><CheckCircle size={11} className="text-green-500 flex-shrink-0" /> Monthly draws</div>
+          <div className="flex items-center gap-1"><CheckCircle size={11} className="text-green-500 flex-shrink-0" /> Charity support</div>
+          <div className="flex items-center gap-1"><CheckCircle size={11} className="text-green-500 flex-shrink-0" /> Score tracking</div>
         </div>
       </div>
 
-      {/* Error */}
-      {status === 'error' && (
-        <div className="flex items-center gap-3 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
-          <AlertCircle size={16} className="flex-shrink-0" />
-          Payment failed or Razorpay could not load. Please try again.
-        </div>
+      {/* Error message */}
+      {err && (
+        <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }}
+          className="flex items-start gap-3 p-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700">
+          <AlertCircle size={16} className="flex-shrink-0 mt-0.5" />
+          <span>{err}</span>
+        </motion.div>
       )}
 
       {/* Security note */}
-      <div className="flex items-center gap-2 text-xs text-gray-500">
-        <Shield size={14} className="text-green-500" />
+      <div className="flex items-center gap-2 text-xs text-gray-400">
+        <Shield size={13} className="text-green-500" />
         Secured by Razorpay · Test mode active
       </div>
 
       {/* Pay button */}
       <button
-        onClick={handlePayment}
-        disabled={loading || !scriptLoaded}
-        className="w-full btn-primary flex items-center justify-center gap-2 py-4 text-base disabled:opacity-50 disabled:cursor-not-allowed"
+        onClick={handlePay}
+        disabled={loading || !scriptReady}
+        className="w-full btn-primary flex items-center justify-center gap-2 py-4 text-base font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
       >
         {loading ? (
-          <><Loader size={20} className="animate-spin" /> Processing...</>
+          <><Loader size={20} className="animate-spin" /> Processing…</>
+        ) : !scriptReady ? (
+          <><Loader size={20} className="animate-spin" /> Loading Razorpay…</>
         ) : (
           <><CreditCard size={20} /> Pay {plan.display}</>
         )}
       </button>
 
       <p className="text-xs text-center text-gray-400">
-        You can cancel your subscription at any time from the dashboard.
+        Test mode — use card <strong>4111 1111 1111 1111</strong>, any future expiry, any CVV.
       </p>
     </div>
   )
