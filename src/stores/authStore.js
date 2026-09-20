@@ -10,11 +10,9 @@ export const useAuthStore = create((set, get) => ({
   initialize: async () => {
     try {
       const { data: { session } } = await supabase.auth.getSession()
-
       if (session?.user) {
         await get().loadUserData(session.user)
       }
-
       supabase.auth.onAuthStateChange(async (event, session) => {
         if (event === 'SIGNED_OUT') {
           set({ user: null, profile: null, subscription: null, loading: false })
@@ -25,7 +23,7 @@ export const useAuthStore = create((set, get) => ({
         }
       })
     } catch (error) {
-      console.error('Auth initialization error:', error)
+      console.error('Auth init error:', error)
     } finally {
       set({ loading: false })
     }
@@ -33,36 +31,29 @@ export const useAuthStore = create((set, get) => ({
 
   loadUserData: async (user) => {
     try {
-      // Load profile — wait briefly if not yet created by the trigger
+      // Retry profile load (trigger may be slow)
       let profile = null
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < 4; i++) {
         const { data } = await supabase
-          .from('profiles')
-          .select('*')
-          .eq('id', user.id)
-          .single()
+          .from('profiles').select('*').eq('id', user.id).single()
         if (data) { profile = data; break }
-        await new Promise(r => setTimeout(r, 600))
+        await new Promise(r => setTimeout(r, 700))
       }
 
-      // Load subscription (may not exist yet — that's fine)
+      // Load subscription — may not exist yet
       const { data: subscription } = await supabase
-        .from('subscriptions')
-        .select('*')
-        .eq('user_id', user.id)
-        .maybeSingle()
+        .from('subscriptions').select('*').eq('user_id', user.id).maybeSingle()
 
       set({ user, profile, subscription, loading: false })
     } catch (error) {
-      console.error('Error loading user data:', error)
+      console.error('loadUserData error:', error)
       set({ user, profile: null, subscription: null, loading: false })
     }
   },
 
   signUp: async (email, password, fullName) => {
     const { data, error } = await supabase.auth.signUp({
-      email,
-      password,
+      email, password,
       options: { data: { full_name: fullName } }
     })
     if (error) throw error
@@ -70,10 +61,7 @@ export const useAuthStore = create((set, get) => ({
   },
 
   signIn: async (email, password) => {
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email,
-      password
-    })
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password })
     if (error) throw error
     return data
   },
@@ -84,83 +72,62 @@ export const useAuthStore = create((set, get) => ({
     set({ user: null, profile: null, subscription: null })
   },
 
-  // Called after sign-up to create subscription + charity contribution
-  setupNewUser: async (userId, charityId, contributionPercentage, planType) => {
-    try {
-      // Create subscription (active for now — payment handled later)
-      const now = new Date()
-      const periodEnd = new Date(now)
-      if (planType === 'yearly') {
-        periodEnd.setFullYear(periodEnd.getFullYear() + 1)
-      } else {
-        periodEnd.setMonth(periodEnd.getMonth() + 1)
-      }
-
-      const { error: subError } = await supabase
-        .from('subscriptions')
-        .insert({
-          user_id: userId,
-          plan_type: planType,
-          status: 'active',
-          current_period_start: now.toISOString(),
-          current_period_end: periodEnd.toISOString()
-        })
-
-      if (subError) throw subError
-
-      // Save charity contribution
-      if (charityId) {
-        const { error: charityError } = await supabase
-          .from('charity_contributions')
-          .insert({
-            user_id: userId,
-            charity_id: charityId,
-            percentage: contributionPercentage
-          })
-        if (charityError) throw charityError
-      }
-
-      // Reload user data
-      const { user } = get()
-      if (user) await get().loadUserData(user)
-    } catch (error) {
-      console.error('Error setting up new user:', error)
-      throw error
-    }
+  // Save charity selection — called during signup before payment
+  saveCharitySelection: async (userId, charityId, percentage) => {
+    const { error } = await supabase
+      .from('charity_contributions')
+      .upsert({ user_id: userId, charity_id: charityId, percentage })
+    if (error) throw error
   },
 
-  updateProfile: async (updates) => {
-    const { user } = get()
-    if (!user) throw new Error('No user logged in')
-    const { data, error } = await supabase
-      .from('profiles')
-      .update(updates)
-      .eq('id', user.id)
-      .select()
-      .single()
+  // Called after successful Razorpay payment
+  activateSubscription: async (userId, planType, razorpayOrderId, razorpayPaymentId, amountPaid) => {
+    const now = new Date()
+    const periodEnd = new Date(now)
+    planType === 'yearly'
+      ? periodEnd.setFullYear(periodEnd.getFullYear() + 1)
+      : periodEnd.setMonth(periodEnd.getMonth() + 1)
+
+    const payload = {
+      user_id: userId,
+      plan_type: planType,
+      status: 'active',
+      razorpay_order_id: razorpayOrderId,
+      razorpay_payment_id: razorpayPaymentId,
+      amount_paid: amountPaid,
+      current_period_start: now.toISOString(),
+      current_period_end: periodEnd.toISOString(),
+      cancel_at_period_end: false,
+    }
+
+    const { error } = await supabase
+      .from('subscriptions')
+      .upsert(payload, { onConflict: 'user_id' })
+
     if (error) throw error
-    set({ profile: data })
-    return data
+
+    // Refresh subscription in state
+    await get().refreshSubscription()
   },
 
   refreshSubscription: async () => {
     const { user } = get()
     if (!user) return
-    const { data: subscription } = await supabase
-      .from('subscriptions')
-      .select('*')
-      .eq('user_id', user.id)
-      .maybeSingle()
-    set({ subscription })
+    const { data } = await supabase
+      .from('subscriptions').select('*').eq('user_id', user.id).maybeSingle()
+    set({ subscription: data })
   },
 
-  isAdmin: () => {
-    const { profile } = get()
-    return profile?.role === 'admin'
+  updateProfile: async (updates) => {
+    const { user } = get()
+    if (!user) throw new Error('Not logged in')
+    const { data, error } = await supabase
+      .from('profiles').update(updates).eq('id', user.id).select().single()
+    if (error) throw error
+    set({ profile: data })
+    return data
   },
 
-  hasActiveSubscription: () => {
-    const { subscription } = get()
-    return subscription?.status === 'active'
-  }
+  isAdmin: () => get().profile?.role === 'admin',
+  hasActiveSubscription: () => get().subscription?.status === 'active',
 }))
