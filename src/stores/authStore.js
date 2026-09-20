@@ -10,20 +10,17 @@ export const useAuthStore = create((set, get) => ({
   initialize: async () => {
     try {
       const { data: { session } } = await supabase.auth.getSession()
-      if (session?.user) {
-        await get().loadUserData(session.user)
-      }
+      if (session?.user) await get().loadUserData(session.user)
+
       supabase.auth.onAuthStateChange(async (event, session) => {
         if (event === 'SIGNED_OUT') {
           set({ user: null, profile: null, subscription: null, loading: false })
           return
         }
-        if (session?.user) {
-          await get().loadUserData(session.user)
-        }
+        if (session?.user) await get().loadUserData(session.user)
       })
-    } catch (error) {
-      console.error('Auth init error:', error)
+    } catch (e) {
+      console.error('Auth init:', e)
     } finally {
       set({ loading: false })
     }
@@ -31,22 +28,21 @@ export const useAuthStore = create((set, get) => ({
 
   loadUserData: async (user) => {
     try {
-      // Retry profile load (trigger may be slow)
+      // Retry profile load — DB trigger may take a moment
       let profile = null
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < 5; i++) {
         const { data } = await supabase
           .from('profiles').select('*').eq('id', user.id).single()
         if (data) { profile = data; break }
-        await new Promise(r => setTimeout(r, 700))
+        await new Promise(r => setTimeout(r, 600))
       }
 
-      // Load subscription — may not exist yet
       const { data: subscription } = await supabase
         .from('subscriptions').select('*').eq('user_id', user.id).maybeSingle()
 
       set({ user, profile, subscription, loading: false })
-    } catch (error) {
-      console.error('loadUserData error:', error)
+    } catch (e) {
+      console.error('loadUserData:', e)
       set({ user, profile: null, subscription: null, loading: false })
     }
   },
@@ -72,15 +68,17 @@ export const useAuthStore = create((set, get) => ({
     set({ user: null, profile: null, subscription: null })
   },
 
-  // Save charity selection — called during signup before payment
   saveCharitySelection: async (userId, charityId, percentage) => {
     const { error } = await supabase
       .from('charity_contributions')
-      .upsert({ user_id: userId, charity_id: charityId, percentage })
+      .upsert(
+        { user_id: userId, charity_id: charityId, percentage },
+        { onConflict: 'user_id' }
+      )
     if (error) throw error
   },
 
-  // Called after successful Razorpay payment
+  // Called after Razorpay payment success
   activateSubscription: async (userId, planType, razorpayOrderId, razorpayPaymentId, amountPaid) => {
     const now = new Date()
     const periodEnd = new Date(now)
@@ -92,7 +90,7 @@ export const useAuthStore = create((set, get) => ({
       user_id: userId,
       plan_type: planType,
       status: 'active',
-      razorpay_order_id: razorpayOrderId,
+      razorpay_order_id: razorpayOrderId || `order_${Date.now()}`,
       razorpay_payment_id: razorpayPaymentId,
       amount_paid: amountPaid,
       current_period_start: now.toISOString(),
@@ -100,13 +98,27 @@ export const useAuthStore = create((set, get) => ({
       cancel_at_period_end: false,
     }
 
-    const { error } = await supabase
-      .from('subscriptions')
-      .upsert(payload, { onConflict: 'user_id' })
+    // Try UPDATE first (subscription already exists)
+    const { data: existing } = await supabase
+      .from('subscriptions').select('id').eq('user_id', userId).maybeSingle()
 
-    if (error) throw error
+    let error
+    if (existing) {
+      const res = await supabase
+        .from('subscriptions').update(payload).eq('user_id', userId)
+      error = res.error
+    } else {
+      const res = await supabase
+        .from('subscriptions').insert(payload)
+      error = res.error
+    }
 
-    // Refresh subscription in state
+    if (error) {
+      console.error('activateSubscription error:', error)
+      throw new Error(`Subscription activation failed: ${error.message}`)
+    }
+
+    // Refresh local state
     await get().refreshSubscription()
   },
 
