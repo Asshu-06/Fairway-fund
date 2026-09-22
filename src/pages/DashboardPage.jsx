@@ -27,6 +27,7 @@ export default function DashboardPage() {
   const [drawsEntered, setDrawsEntered]       = useState([])   // draw_entries for this user
   const [enteringDraw, setEnteringDraw]       = useState(null) // drawId being entered
   const [expandedDraw, setExpandedDraw]       = useState(null)
+  const [winnerMessages, setWinnerMessages]   = useState([])   // messages from admin
   const [toast, setToast]                     = useState(null)
 
   // Score form
@@ -43,18 +44,25 @@ export default function DashboardPage() {
 
   useEffect(() => { if (user) loadAll() }, [user])
 
-  // Real-time listener — auto-refresh winnings when admin updates them
+  // Real-time listener — auto-refresh winnings + messages when admin updates them
   useEffect(() => {
     if (!user) return
     const channel = supabase
-      .channel('winners-changes')
+      .channel('user-updates')
       .on('postgres_changes', {
         event: 'UPDATE',
         schema: 'public',
         table: 'winners',
         filter: `user_id=eq.${user.id}`
+      }, () => { loadWinnings() })
+      .on('postgres_changes', {
+        event: 'INSERT',
+        schema: 'public',
+        table: 'winner_messages',
+        filter: `user_id=eq.${user.id}`
       }, () => {
-        loadWinnings()
+        loadMessages()
+        showToast('📬 New message from Digital Heroes admin!')
       })
       .subscribe()
 
@@ -69,6 +77,7 @@ export default function DashboardPage() {
         loadDraws(),
         loadDrawsEntered(),
         loadWinnings(),
+        loadMessages(),
       ])
     } finally {
       setLoading(false)
@@ -115,6 +124,29 @@ export default function DashboardPage() {
 
     if (error) { console.error('loadWinnings:', error); return }
     setWinnings(data || [])
+  }
+
+  /* ── Fetch messages from admin ── */
+  const loadMessages = async () => {
+    const { data, error } = await supabase
+      .from('winner_messages')
+      .select('id, winner_id, subject, message, read_by_user, created_at')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false })
+
+    if (error) { console.error('loadMessages:', error); return }
+    setWinnerMessages(data || [])
+  }
+
+  /* ── Mark message as read ── */
+  const markMessageRead = async (messageId) => {
+    await supabase
+      .from('winner_messages')
+      .update({ read_by_user: true })
+      .eq('id', messageId)
+    setWinnerMessages(prev =>
+      prev.map(m => m.id === messageId ? { ...m, read_by_user: true } : m)
+    )
   }
 
   /* ── Enter a draw (uses user's last 5 scores as entry numbers) ── */
@@ -463,6 +495,52 @@ export default function DashboardPage() {
                 </div>
               )}
             </motion.div>
+
+            {/* ── Messages from Admin ── */}
+            {winnerMessages.length > 0 && (
+              <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.38 }}
+                className="card border-l-4 border-l-blue-400">
+                <h3 className="font-bold text-gray-900 mb-3 flex items-center gap-2">
+                  <span className="text-lg">📬</span> Messages from Digital Heroes
+                  {winnerMessages.filter(m => !m.read_by_user).length > 0 && (
+                    <span className="bg-red-500 text-white text-xs font-bold px-2 py-0.5 rounded-full">
+                      {winnerMessages.filter(m => !m.read_by_user).length} new
+                    </span>
+                  )}
+                </h3>
+                <div className="space-y-3">
+                  {winnerMessages.map(msg => (
+                    <div
+                      key={msg.id}
+                      className={`rounded-xl border p-4 cursor-pointer transition-all ${
+                        !msg.read_by_user
+                          ? 'border-blue-300 bg-blue-50'
+                          : 'border-gray-200 bg-gray-50'
+                      }`}
+                      onClick={() => !msg.read_by_user && markMessageRead(msg.id)}
+                    >
+                      <div className="flex items-start justify-between gap-3 mb-2">
+                        <div className="flex items-center gap-2">
+                          {!msg.read_by_user && (
+                            <span className="w-2 h-2 bg-blue-500 rounded-full flex-shrink-0 mt-1" />
+                          )}
+                          <span className="font-bold text-gray-900 text-sm">{msg.subject}</span>
+                        </div>
+                        <span className="text-xs text-gray-400 flex-shrink-0">
+                          {format(new Date(msg.created_at), 'MMM d, yyyy')}
+                        </span>
+                      </div>
+                      <pre className="text-sm text-gray-700 whitespace-pre-wrap font-sans leading-relaxed">
+                        {msg.message}
+                      </pre>
+                      {!msg.read_by_user && (
+                        <div className="mt-2 text-xs text-blue-500">Click to mark as read</div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </motion.div>
+            )}
 
             {/* Winnings summary */}
             {winnings.length > 0 && (

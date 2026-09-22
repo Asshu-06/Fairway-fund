@@ -2,11 +2,13 @@ import { useEffect, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   Award, CheckCircle, XCircle, DollarSign,
-  Search, Eye, RefreshCw, ExternalLink, ImageOff, Heart, Calendar
+  Search, Eye, RefreshCw, ExternalLink, ImageOff,
+  Heart, Calendar, MessageSquare
 } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import AdminLayout from '@/components/AdminLayout'
 import LoadingSpinner from '@/components/LoadingSpinner'
+import ContactWinnerModal from '@/components/ContactWinnerModal'
 import { format } from 'date-fns'
 
 export default function AdminWinners() {
@@ -18,6 +20,7 @@ export default function AdminWinners() {
   const [searchTerm, setSearchTerm]     = useState('')
   const [processingId, setProcessingId] = useState(null)
   const [proofModal, setProofModal]     = useState(null)
+  const [contactWinner, setContactWinner] = useState(null) // winner object
   const [toast, setToast]               = useState(null)
 
   useEffect(() => { loadWinners() }, [])
@@ -187,6 +190,20 @@ export default function AdminWinners() {
         )}
       </AnimatePresence>
 
+      {/* Contact winner modal */}
+      <AnimatePresence>
+        {contactWinner && (
+          <ContactWinnerModal
+            winner={contactWinner}
+            onClose={() => setContactWinner(null)}
+            onSent={() => {
+              setContactWinner(null)
+              showToast('✅ Message sent to winner!')
+            }}
+          />
+        )}
+      </AnimatePresence>
+
       <div className="space-y-6">
         {/* Header */}
         <div className="flex items-center justify-between">
@@ -277,14 +294,14 @@ export default function AdminWinners() {
                         <Calendar size={11} /> Draw: {format(new Date(winner.draw.draw_date), 'MMMM d, yyyy')}
                       </div>
                     )}
-                    {/* Contact winner via email */}
-                    {winner.user?.email && winner.verification_status === 'approved' && winner.payment_status === 'pending' && (
-                      <a
-                        href={`mailto:${winner.user.email}?subject=Digital Heroes Prize - You Won ${winner.match_type}!&body=Dear ${winner.user?.full_name || 'Winner'},%0A%0ACongratulations! You have won the ${winner.match_type} prize of £${parseFloat(winner.prize_amount).toFixed(2)} in the Digital Heroes draw on ${winner.draw?.draw_date ? format(new Date(winner.draw.draw_date), 'MMMM d, yyyy') : ''}.%0A%0APlease reply to this email with your bank details so we can process your payment.%0A%0AThank you for being part of Digital Heroes!%0A%0ABest regards,%0ADigital Heroes Team`}
-                        className="mt-2 inline-flex items-center gap-1.5 text-xs bg-blue-50 text-blue-700 hover:bg-blue-100 px-3 py-1.5 rounded-lg font-semibold transition-colors"
+                    {/* Contact winner button — opens in-platform message form */}
+                    {winner.verification_status === 'approved' && winner.payment_status === 'pending' && (
+                      <button
+                        onClick={() => setContactWinner(winner)}
+                        className="mt-2 flex items-center gap-1.5 text-xs bg-blue-50 text-blue-700 hover:bg-blue-100 px-3 py-1.5 rounded-lg font-semibold transition-colors"
                       >
-                        ✉️ Contact Winner
-                      </a>
+                        <MessageSquare size={13} /> Contact Winner
+                      </button>
                     )}
                     {winner.matched_numbers?.length > 0 && (
                       <div className="flex items-center gap-1 mt-2 flex-wrap">
