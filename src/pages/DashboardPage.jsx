@@ -599,13 +599,13 @@ export default function DashboardPage() {
                           </span>
                         )}
                         {entry && !win && (
-                          <span className="text-xs bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full">
-                            Entered · No match
+                          <span className="text-xs bg-blue-100 text-blue-600 px-2 py-0.5 rounded-full font-semibold">
+                            ✓ Entered · No match this time
                           </span>
                         )}
                         {!entry && (
-                          <span className="text-xs bg-gray-100 text-gray-400 px-2 py-0.5 rounded-full">
-                            Not entered
+                          <span className="text-xs bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full">
+                            ⛔ Not enrolled
                           </span>
                         )}
                       </div>
@@ -622,16 +622,31 @@ export default function DashboardPage() {
                       {isOpen && (
                         <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }}
                           exit={{ height: 0, opacity: 0 }} className="overflow-hidden border-t bg-gray-50">
-                          <div className="p-4 space-y-3">
-                            {/* Winning numbers */}
+                          <div className="p-4 space-y-4">
+
+                            {/* Draw info */}
+                            <div className="grid grid-cols-3 gap-3">
+                              {[
+                                { label: 'Prize Pool', value: `£${parseFloat(draw.total_prize_pool || 0).toFixed(2)}`, color: 'text-amber-700' },
+                                { label: 'Jackpot', value: `£${parseFloat(draw.jackpot_amount || draw.total_prize_pool * 0.40 || 0).toFixed(2)}`, color: 'text-primary-600' },
+                                { label: 'Type', value: draw.draw_type, color: 'text-gray-700' },
+                              ].map(item => (
+                                <div key={item.label} className="bg-white rounded-xl p-3 text-center shadow-sm">
+                                  <div className={`text-base font-bold ${item.color} capitalize`}>{item.value}</div>
+                                  <div className="text-xs text-gray-400 mt-0.5">{item.label}</div>
+                                </div>
+                              ))}
+                            </div>
+
+                            {/* Winning numbers — always shown */}
                             <div>
                               <div className="text-xs font-semibold text-gray-600 mb-2">Winning Numbers:</div>
                               <div className="flex gap-2 flex-wrap">
                                 {draw.winning_numbers?.map((n, i) => (
                                   <span key={i}
-                                    className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm ${
+                                    className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm shadow-sm ${
                                       entry?.entry_numbers?.includes(n)
-                                        ? 'bg-amber-400 text-white ring-2 ring-amber-500 shadow-md'
+                                        ? 'bg-amber-400 text-white ring-2 ring-amber-500'
                                         : 'bg-primary-100 text-primary-700'
                                     }`}>
                                     {n}
@@ -640,32 +655,71 @@ export default function DashboardPage() {
                               </div>
                             </div>
 
-                            {/* Your entry */}
-                            {entry?.entry_numbers && (
-                              <div>
-                                <div className="text-xs font-semibold text-gray-600 mb-2">Your Numbers (matched = gold):</div>
-                                <div className="flex gap-2 flex-wrap">
-                                  {entry.entry_numbers.map((n, i) => (
-                                    <span key={i}
-                                      className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm ${
-                                        draw.winning_numbers?.includes(n)
-                                          ? 'bg-amber-400 text-white ring-2 ring-amber-500 shadow-md'
-                                          : 'bg-gray-200 text-gray-600'
-                                      }`}>
-                                      {n}
-                                    </span>
-                                  ))}
-                                </div>
+                            {/* Not enrolled message */}
+                            {!entry && (
+                              <div className="bg-gray-100 border border-gray-200 rounded-xl p-4 text-center">
+                                <div className="text-gray-500 font-semibold mb-1">⛔ You weren't enrolled in this draw</div>
+                                <p className="text-xs text-gray-400">
+                                  You need 5 scores entered <strong>before</strong> a draw to participate.
+                                  Make sure to enter upcoming draws on time!
+                                </p>
                               </div>
+                            )}
+
+                            {/* Entered but no match */}
+                            {entry && !win && (
+                              <>
+                                <div>
+                                  <div className="text-xs font-semibold text-gray-600 mb-2">Your Numbers (gold = matched):</div>
+                                  <div className="flex gap-2 flex-wrap">
+                                    {entry.entry_numbers?.map((n, i) => (
+                                      <span key={i}
+                                        className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm ${
+                                          draw.winning_numbers?.includes(n)
+                                            ? 'bg-amber-400 text-white ring-2 ring-amber-500 shadow-md'
+                                            : 'bg-gray-200 text-gray-600'
+                                        }`}>
+                                        {n}
+                                      </span>
+                                    ))}
+                                  </div>
+                                </div>
+                                <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 text-center">
+                                  <p className="text-blue-700 text-sm font-semibold">No match this time — better luck next draw! 🍀</p>
+                                  <p className="text-xs text-blue-500 mt-1">
+                                    You matched {entry.entry_numbers?.filter(n => draw.winning_numbers?.includes(n)).length || 0} of 5 numbers
+                                  </p>
+                                </div>
+                              </>
                             )}
 
                             {/* Win details */}
                             {win && (
                               <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
-                                <div className="font-bold text-amber-800 mb-2">🏆 You won the {win.match_type}!</div>
+                                <div className="font-bold text-amber-800 mb-1 text-lg">🏆 You won the {win.match_type}!</div>
                                 <div className="text-3xl font-bold text-amber-700 mb-3">
                                   £{parseFloat(win.prize_amount).toFixed(2)}
                                 </div>
+
+                                {/* Your matched numbers */}
+                                {entry?.entry_numbers && (
+                                  <div className="mb-3">
+                                    <div className="text-xs font-semibold text-amber-700 mb-2">Your Numbers:</div>
+                                    <div className="flex gap-2 flex-wrap">
+                                      {entry.entry_numbers.map((n, i) => (
+                                        <span key={i}
+                                          className={`w-9 h-9 rounded-full flex items-center justify-center font-bold text-sm ${
+                                            draw.winning_numbers?.includes(n)
+                                              ? 'bg-amber-400 text-white ring-2 ring-amber-600'
+                                              : 'bg-white text-gray-500 border border-gray-300'
+                                          }`}>
+                                          {n}
+                                        </span>
+                                      ))}
+                                    </div>
+                                  </div>
+                                )}
+
                                 <div className="flex gap-2 flex-wrap mb-3">
                                   <span className={`text-xs px-2 py-1 rounded-full font-semibold ${verBadge(win.verification_status)}`}>
                                     {win.verification_status === 'approved' ? '✓ Verified' :
@@ -682,7 +736,7 @@ export default function DashboardPage() {
                                 {win.verification_status === 'pending' && !win.proof_image_url && (
                                   <div>
                                     <p className="text-xs text-amber-700 mb-2 font-semibold">
-                                      Upload a screenshot of your scores to verify your win:
+                                      📸 Upload a screenshot of your scores to verify your win:
                                     </p>
                                     <label className="flex items-center gap-2 cursor-pointer bg-white border-2 border-dashed border-amber-300 rounded-lg p-3 hover:border-amber-500 transition-colors">
                                       <Upload size={16} className="text-amber-500" />
@@ -693,7 +747,7 @@ export default function DashboardPage() {
                                   </div>
                                 )}
                                 {win.proof_image_url && win.verification_status === 'pending' && (
-                                  <div className="text-xs text-green-600 flex items-center gap-1">
+                                  <div className="text-xs text-green-600 flex items-center gap-1 mt-2">
                                     <CheckCircle size={12} /> Proof submitted — awaiting admin review
                                   </div>
                                 )}
