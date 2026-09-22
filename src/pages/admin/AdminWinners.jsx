@@ -39,17 +39,14 @@ export default function AdminWinners() {
           *,
           user:profiles(id, full_name, email),
           draw:draws(draw_date, winning_numbers, total_prize_pool),
-          charity_contribution:charity_contributions!inner(
-            percentage,
-            charity:charities(name)
-          )
+          payment_details(id, full_name, payment_method, bank_name, account_number, sort_code, account_name, upi_id, paypal_email, notes, submitted_at)
         `)
         .order('created_at', { ascending: false })
 
       if (error) throw error
       setWinners(data || [])
     } catch {
-      // Fallback without charity join if it fails
+      // Fallback without payment_details join
       try {
         const { data } = await supabase
           .from('winners')
@@ -331,6 +328,84 @@ export default function AdminWinners() {
                             <div className="font-semibold">{format(new Date(winner.payment_date), 'MMM d, yyyy')}</div>
                           </div>
                         </div>
+                      </div>
+                    )}
+
+                    {/* Payment details submitted by winner */}
+                    {winner.payment_details?.[0] && (
+                      <div className="mt-3 p-3 bg-blue-50 border border-blue-200 rounded-xl text-xs">
+                        <div className="font-bold text-blue-800 mb-2 flex items-center gap-1">
+                          💳 Payment Details Submitted by Winner
+                        </div>
+                        {(() => {
+                          const pd = winner.payment_details[0]
+                          return (
+                            <div className="space-y-1">
+                              <div className="flex justify-between">
+                                <span className="text-gray-500">Method</span>
+                                <span className="font-semibold capitalize">{pd.payment_method?.replace('_', ' ')}</span>
+                              </div>
+                              <div className="flex justify-between">
+                                <span className="text-gray-500">Full Name</span>
+                                <span className="font-semibold">{pd.full_name}</span>
+                              </div>
+                              {pd.payment_method === 'bank_transfer' && (
+                                <>
+                                  <div className="flex justify-between">
+                                    <span className="text-gray-500">Bank</span>
+                                    <span className="font-semibold">{pd.bank_name}</span>
+                                  </div>
+                                  <div className="flex justify-between">
+                                    <span className="text-gray-500">Account No.</span>
+                                    <span className="font-bold text-blue-700">{pd.account_number}</span>
+                                  </div>
+                                  {pd.sort_code && (
+                                    <div className="flex justify-between">
+                                      <span className="text-gray-500">Sort/IFSC</span>
+                                      <span className="font-semibold">{pd.sort_code}</span>
+                                    </div>
+                                  )}
+                                  {pd.account_name && (
+                                    <div className="flex justify-between">
+                                      <span className="text-gray-500">A/C Name</span>
+                                      <span className="font-semibold">{pd.account_name}</span>
+                                    </div>
+                                  )}
+                                </>
+                              )}
+                              {pd.payment_method === 'upi' && (
+                                <div className="flex justify-between">
+                                  <span className="text-gray-500">UPI ID</span>
+                                  <span className="font-bold text-green-700">{pd.upi_id}</span>
+                                </div>
+                              )}
+                              {pd.payment_method === 'paypal' && (
+                                <div className="flex justify-between">
+                                  <span className="text-gray-500">PayPal</span>
+                                  <span className="font-bold text-indigo-700">{pd.paypal_email}</span>
+                                </div>
+                              )}
+                              {pd.notes && (
+                                <div className="pt-1 border-t border-blue-100">
+                                  <span className="text-gray-500">Notes: </span>
+                                  <span>{pd.notes}</span>
+                                </div>
+                              )}
+                              <div className="text-gray-400 pt-1">
+                                Submitted: {format(new Date(pd.submitted_at), 'MMM d, yyyy h:mm a')}
+                              </div>
+                            </div>
+                          )
+                        })()}
+                      </div>
+                    )}
+
+                    {/* No payment details yet */}
+                    {winner.verification_status === 'approved' &&
+                     winner.payment_status === 'pending' &&
+                     !winner.payment_details?.[0] && (
+                      <div className="mt-2 text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                        ⏳ Waiting for winner to submit payment details
                       </div>
                     )}
 

@@ -11,6 +11,7 @@ import { useCharitiesStore } from '@/stores/charitiesStore'
 import { supabase } from '@/lib/supabase'
 import DashboardLayout from '@/components/DashboardLayout'
 import CharitySelectionModal from '@/components/CharitySelectionModal'
+import PaymentDetailsForm from '@/components/PaymentDetailsForm'
 import LoadingSpinner from '@/components/LoadingSpinner'
 import { format } from 'date-fns'
 
@@ -508,36 +509,62 @@ export default function DashboardPage() {
                     </span>
                   )}
                 </h3>
-                <div className="space-y-3">
-                  {winnerMessages.map(msg => (
-                    <div
-                      key={msg.id}
-                      className={`rounded-xl border p-4 cursor-pointer transition-all ${
-                        !msg.read_by_user
-                          ? 'border-blue-300 bg-blue-50'
-                          : 'border-gray-200 bg-gray-50'
-                      }`}
-                      onClick={() => !msg.read_by_user && markMessageRead(msg.id)}
-                    >
-                      <div className="flex items-start justify-between gap-3 mb-2">
-                        <div className="flex items-center gap-2">
-                          {!msg.read_by_user && (
-                            <span className="w-2 h-2 bg-blue-500 rounded-full flex-shrink-0 mt-1" />
-                          )}
-                          <span className="font-bold text-gray-900 text-sm">{msg.subject}</span>
+                <div className="space-y-4">
+                  {winnerMessages.map(msg => {
+                    // Find the winner this message is for
+                    const relatedWinner = winnings.find(w => w.id === msg.winner_id)
+
+                    return (
+                      <div key={msg.id}
+                        className={`rounded-xl border p-4 transition-all ${
+                          !msg.read_by_user ? 'border-blue-300 bg-blue-50' : 'border-gray-200 bg-gray-50'
+                        }`}>
+                        {/* Message header */}
+                        <div
+                          className="flex items-start justify-between gap-3 mb-2 cursor-pointer"
+                          onClick={() => !msg.read_by_user && markMessageRead(msg.id)}
+                        >
+                          <div className="flex items-center gap-2">
+                            {!msg.read_by_user && (
+                              <span className="w-2 h-2 bg-blue-500 rounded-full flex-shrink-0 mt-1" />
+                            )}
+                            <span className="font-bold text-gray-900 text-sm">{msg.subject}</span>
+                          </div>
+                          <span className="text-xs text-gray-400 flex-shrink-0">
+                            {format(new Date(msg.created_at), 'MMM d, yyyy')}
+                          </span>
                         </div>
-                        <span className="text-xs text-gray-400 flex-shrink-0">
-                          {format(new Date(msg.created_at), 'MMM d, yyyy')}
-                        </span>
+
+                        {/* Message body */}
+                        <pre className="text-sm text-gray-700 whitespace-pre-wrap font-sans leading-relaxed mb-3">
+                          {msg.message}
+                        </pre>
+
+                        {!msg.read_by_user && (
+                          <div
+                            className="text-xs text-blue-500 mb-2 cursor-pointer"
+                            onClick={() => markMessageRead(msg.id)}
+                          >
+                            Click to mark as read
+                          </div>
+                        )}
+
+                        {/* Payment details form — show if message is about payment */}
+                        {relatedWinner &&
+                         relatedWinner.verification_status === 'approved' &&
+                         relatedWinner.payment_status === 'pending' && (
+                          <PaymentDetailsForm
+                            winnerId={relatedWinner.id}
+                            messageId={msg.id}
+                            onSubmitted={() => {
+                              markMessageRead(msg.id)
+                              showToast('✅ Payment details submitted! Admin will process within 3–5 days.')
+                            }}
+                          />
+                        )}
                       </div>
-                      <pre className="text-sm text-gray-700 whitespace-pre-wrap font-sans leading-relaxed">
-                        {msg.message}
-                      </pre>
-                      {!msg.read_by_user && (
-                        <div className="mt-2 text-xs text-blue-500">Click to mark as read</div>
-                      )}
-                    </div>
-                  ))}
+                    )
+                  })}
                 </div>
               </motion.div>
             )}
