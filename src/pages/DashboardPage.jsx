@@ -870,7 +870,7 @@ export default function DashboardPage() {
                                         </span>
                                       </div>
                                       <p className="text-gray-400 mt-1">
-                                        ℹ️ Charity contributions are automatically deducted from your subscription fee each month.
+                                        ℹ️ {userContribution.percentage}% of your subscription fee goes directly to {userContribution.charity.name} every month. This is independent of draw participation.
                                       </p>
                                     </div>
                                   </div>
