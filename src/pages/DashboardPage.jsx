@@ -185,18 +185,26 @@ export default function DashboardPage() {
     const allowed = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp']
     if (!allowed.includes(file.type)) { showToast('Only JPG, PNG or WebP allowed', 'error'); return }
 
-    try {
-      showToast('Uploading proof...', 'success')
+    showToast('⏳ Uploading proof...', 'success')
 
-      // Upload to Supabase Storage
-      const ext = file.name.split('.').pop()
+    try {
+      const ext = file.name.split('.').pop().toLowerCase()
       const filePath = `${user.id}/${winnerId}_${Date.now()}.${ext}`
 
-      const { error: uploadError } = await supabase.storage
+      // Upload to Supabase Storage
+      const { data: uploadData, error: uploadError } = await supabase.storage
         .from('winner-proofs')
-        .upload(filePath, file, { upsert: true })
+        .upload(filePath, file, { upsert: true, contentType: file.type })
 
-      if (uploadError) throw uploadError
+      if (uploadError) {
+        console.error('Storage upload error:', uploadError)
+        if (uploadError.message?.includes('Bucket not found') || uploadError.message?.includes('not found')) {
+          showToast('Storage not set up. Please ask admin to run storage_setup.sql in Supabase.', 'error')
+        } else {
+          showToast('Upload failed: ' + uploadError.message, 'error')
+        }
+        return
+      }
 
       // Get public URL
       const { data: urlData } = supabase.storage
@@ -204,7 +212,7 @@ export default function DashboardPage() {
         .getPublicUrl(filePath)
 
       const publicUrl = urlData?.publicUrl
-      if (!publicUrl) throw new Error('Failed to get public URL')
+      if (!publicUrl) { showToast('Failed to get image URL', 'error'); return }
 
       // Save URL to winner record
       const { error: updateError } = await supabase
@@ -213,7 +221,7 @@ export default function DashboardPage() {
         .eq('id', winnerId)
       if (updateError) throw updateError
 
-      showToast('✅ Proof uploaded! Awaiting admin review.')
+      showToast('✅ Proof uploaded successfully! Awaiting admin review.')
       await loadWinnings()
     } catch (err) {
       console.error('Upload error:', err)

@@ -146,10 +146,12 @@ export default function AdminWinners() {
                   )}
                 </div>
                 <div className="flex items-center gap-2">
-                  <a href={proofModal.url} target="_blank" rel="noopener noreferrer"
-                    className="flex items-center gap-1 text-sm text-primary-600 hover:underline px-3 py-1.5 bg-primary-50 rounded-lg">
-                    <ExternalLink size={14} /> Open Full Size
-                  </a>
+                  {isRealProofUrl(proofModal.url) && (
+                    <a href={proofModal.url} target="_blank" rel="noopener noreferrer"
+                      className="flex items-center gap-1 text-sm text-primary-600 hover:underline px-3 py-1.5 bg-primary-50 rounded-lg">
+                      <ExternalLink size={14} /> Open Full Size
+                    </a>
+                  )}
                   <button onClick={() => setProofModal(null)}
                     className="p-2 hover:bg-gray-100 rounded-lg text-gray-500 hover:text-gray-700">
                     <XCircle size={20} />
@@ -160,22 +162,37 @@ export default function AdminWinners() {
               {/* Image */}
               <div className="p-4 bg-gray-50 min-h-64 flex items-center justify-center">
                 {isRealProofUrl(proofModal.url) ? (
-                  <img
-                    src={proofModal.url}
-                    alt="Winner proof"
-                    className="max-w-full max-h-[60vh] object-contain rounded-lg shadow-md"
-                    onError={(e) => {
-                      e.target.style.display = 'none'
-                      e.target.nextSibling.style.display = 'flex'
-                    }}
-                  />
-                ) : null}
-                <div className={`flex-col items-center justify-center text-gray-400 py-12 ${isRealProofUrl(proofModal.url) ? 'hidden' : 'flex'}`}>
-                  <ImageOff size={48} className="mb-3 opacity-40" />
-                  <p className="font-semibold">Image not available</p>
-                  <p className="text-sm mt-1">The proof may have been uploaded as a placeholder.</p>
-                  <p className="text-xs mt-2 text-gray-300 break-all max-w-sm text-center">{proofModal.url}</p>
-                </div>
+                  <>
+                    <img
+                      src={proofModal.url}
+                      alt="Winner proof"
+                      className="max-w-full max-h-[60vh] object-contain rounded-lg shadow-md"
+                      onError={(e) => {
+                        e.target.style.display = 'none'
+                        document.getElementById('proof-fallback').style.display = 'flex'
+                      }}
+                    />
+                    <div id="proof-fallback" className="hidden flex-col items-center text-gray-400 py-12">
+                      <ImageOff size={48} className="mb-3 opacity-40" />
+                      <p className="font-semibold">Failed to load image</p>
+                      <a href={proofModal.url} target="_blank" rel="noopener noreferrer"
+                        className="text-sm text-primary-600 hover:underline mt-2">
+                        Try opening directly →
+                      </a>
+                    </div>
+                  </>
+                ) : (
+                  <div className="flex flex-col items-center justify-center text-gray-400 py-12">
+                    <ImageOff size={48} className="mb-3 opacity-40" />
+                    <p className="font-semibold text-gray-600">Placeholder — not a real image</p>
+                    <p className="text-sm mt-2 text-gray-400 max-w-sm text-center">
+                      This proof was uploaded before Storage was set up. The user needs to re-upload their proof.
+                    </p>
+                    <div className="mt-3 px-3 py-2 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-700 max-w-xs text-center">
+                      Ask the user to upload their proof screenshot again from their dashboard.
+                    </div>
+                  </div>
+                )}
               </div>
             </motion.div>
           </motion.div>
