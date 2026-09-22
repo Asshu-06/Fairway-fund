@@ -178,20 +178,46 @@ export default function DashboardPage() {
     }
   }
 
-  /* ── Proof upload ── */
+  /* ── Proof upload — uses Supabase Storage ── */
   const handleProofUpload = async (winnerId, file) => {
     if (!file) return
     if (file.size > 5 * 1024 * 1024) { showToast('File must be under 5MB', 'error'); return }
+    const allowed = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp']
+    if (!allowed.includes(file.type)) { showToast('Only JPG, PNG or WebP allowed', 'error'); return }
+
     try {
-      const { error } = await supabase
+      showToast('Uploading proof...', 'success')
+
+      // Upload to Supabase Storage
+      const ext = file.name.split('.').pop()
+      const filePath = `${user.id}/${winnerId}_${Date.now()}.${ext}`
+
+      const { error: uploadError } = await supabase.storage
+        .from('winner-proofs')
+        .upload(filePath, file, { upsert: true })
+
+      if (uploadError) throw uploadError
+
+      // Get public URL
+      const { data: urlData } = supabase.storage
+        .from('winner-proofs')
+        .getPublicUrl(filePath)
+
+      const publicUrl = urlData?.publicUrl
+      if (!publicUrl) throw new Error('Failed to get public URL')
+
+      // Save URL to winner record
+      const { error: updateError } = await supabase
         .from('winners')
-        .update({ proof_image_url: `proof_${winnerId}_${Date.now()}` })
+        .update({ proof_image_url: publicUrl })
         .eq('id', winnerId)
-      if (error) throw error
-      showToast('Proof submitted! Awaiting admin review.')
+      if (updateError) throw updateError
+
+      showToast('✅ Proof uploaded! Awaiting admin review.')
       await loadWinnings()
-    } catch {
-      showToast('Upload failed', 'error')
+    } catch (err) {
+      console.error('Upload error:', err)
+      showToast(err.message || 'Upload failed', 'error')
     }
   }
 
@@ -516,13 +542,20 @@ export default function DashboardPage() {
 
                         {/* User's entry numbers */}
                         {entered && entry?.entry_numbers && (
-                          <div className="mt-3 flex items-center gap-2 flex-wrap">
-                            <span className="text-xs font-semibold text-green-700">Your entry numbers:</span>
-                            {entry.entry_numbers.map((n, i) => (
-                              <span key={i} className="w-8 h-8 bg-green-200 text-green-800 rounded-full flex items-center justify-center text-xs font-bold">
-                                {n}
-                              </span>
-                            ))}
+                          <div className="mt-3 p-3 bg-green-100 rounded-xl">
+                            <div className="text-xs font-semibold text-green-700 mb-2">
+                              Your Entry Numbers (snapshot at time of entry):
+                            </div>
+                            <div className="text-xs text-green-600 mb-2">
+                              ⚠️ These are locked in — editing your scores now won't change this entry
+                            </div>
+                            <div className="flex gap-1 flex-wrap">
+                              {entry.entry_numbers?.map((n, i) => (
+                                <span key={i} className="w-8 h-8 bg-green-200 text-green-800 rounded-full flex items-center justify-center text-xs font-bold">
+                                  {n}
+                                </span>
+                              ))}
+                            </div>
                           </div>
                         )}
                       </div>
@@ -670,7 +703,10 @@ export default function DashboardPage() {
                             {entry && !win && (
                               <>
                                 <div>
-                                  <div className="text-xs font-semibold text-gray-600 mb-2">Your Numbers (gold = matched):</div>
+                                  <div className="text-xs font-semibold text-gray-600 mb-1">Your Entry Numbers (at time of draw):</div>
+                                  <div className="text-xs text-gray-500 mb-2 bg-gray-100 rounded-lg px-2 py-1">
+                                    📌 These were your scores when you entered — they may differ from your current scores
+                                  </div>
                                   <div className="flex gap-2 flex-wrap">
                                     {entry.entry_numbers?.map((n, i) => (
                                       <span key={i}
@@ -704,7 +740,10 @@ export default function DashboardPage() {
                                 {/* Your matched numbers */}
                                 {entry?.entry_numbers && (
                                   <div className="mb-3">
-                                    <div className="text-xs font-semibold text-amber-700 mb-2">Your Numbers:</div>
+                                    <div className="text-xs font-semibold text-amber-700 mb-1">Your Entry Numbers (at time of draw):</div>
+                                    <div className="text-xs text-amber-600 mb-2 bg-amber-100 rounded-lg px-2 py-1">
+                                      📌 These were your scores when you entered — they may differ from your current scores
+                                    </div>
                                     <div className="flex gap-2 flex-wrap">
                                       {entry.entry_numbers.map((n, i) => (
                                         <span key={i}
