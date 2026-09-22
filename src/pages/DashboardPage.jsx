@@ -728,12 +728,29 @@ export default function DashboardPage() {
                                     ))}
                                   </div>
                                 </div>
-                                <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 text-center">
-                                  <p className="text-blue-700 text-sm font-semibold">No match this time — better luck next draw! 🍀</p>
-                                  <p className="text-xs text-blue-500 mt-1">
-                                    You matched {entry.entry_numbers?.filter(n => draw.winning_numbers?.includes(n)).length || 0} of 5 numbers
-                                  </p>
-                                </div>
+                                {(() => {
+                                  const matchCount = entry.entry_numbers?.filter(n => draw.winning_numbers?.includes(n)).length || 0
+                                  if (matchCount >= 3) {
+                                    return (
+                                      <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 text-center">
+                                        <p className="text-amber-700 text-sm font-bold">
+                                          🏆 You matched {matchCount} numbers — you should be a winner!
+                                        </p>
+                                        <p className="text-xs text-amber-600 mt-1">
+                                          The admin needs to re-publish this draw to detect your win. Contact admin.
+                                        </p>
+                                      </div>
+                                    )
+                                  }
+                                  return (
+                                    <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 text-center">
+                                      <p className="text-blue-700 text-sm font-semibold">No match this time — better luck next draw! 🍀</p>
+                                      <p className="text-xs text-blue-500 mt-1">
+                                        You matched {matchCount} of 5 numbers
+                                      </p>
+                                    </div>
+                                  )
+                                })()}
                               </>
                             )}
 
