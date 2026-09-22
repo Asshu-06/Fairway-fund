@@ -43,6 +43,24 @@ export default function DashboardPage() {
 
   useEffect(() => { if (user) loadAll() }, [user])
 
+  // Real-time listener — auto-refresh winnings when admin updates them
+  useEffect(() => {
+    if (!user) return
+    const channel = supabase
+      .channel('winners-changes')
+      .on('postgres_changes', {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'winners',
+        filter: `user_id=eq.${user.id}`
+      }, () => {
+        loadWinnings()
+      })
+      .subscribe()
+
+    return () => supabase.removeChannel(channel)
+  }, [user])
+
   const loadAll = async () => {
     try {
       await Promise.all([
@@ -784,17 +802,79 @@ export default function DashboardPage() {
                                   </div>
                                 )}
 
+                                {/* Status badges */}
                                 <div className="flex gap-2 flex-wrap mb-3">
                                   <span className={`text-xs px-2 py-1 rounded-full font-semibold ${verBadge(win.verification_status)}`}>
                                     {win.verification_status === 'approved' ? '✓ Verified' :
                                      win.verification_status === 'rejected' ? '✗ Rejected' : '⏳ Pending verification'}
                                   </span>
                                   <span className={`text-xs px-2 py-1 rounded-full font-semibold ${
-                                    win.payment_status === 'paid' ? 'bg-blue-100 text-blue-700' : 'bg-gray-100 text-gray-600'
+                                    win.payment_status === 'paid' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'
                                   }`}>
-                                    {win.payment_status === 'paid' ? '💷 Paid' : '⏳ Payment pending'}
+                                    {win.payment_status === 'paid' ? '💷 Payment Received' : '⏳ Payment pending'}
                                   </span>
                                 </div>
+
+                                {/* ── PAYMENT RECEIVED DETAILS ── */}
+                                {win.payment_status === 'paid' && (
+                                  <div className="bg-green-50 border border-green-200 rounded-xl p-4 mb-3">
+                                    <div className="flex items-center gap-2 mb-3">
+                                      <CheckCircle size={20} className="text-green-600" />
+                                      <span className="font-bold text-green-800 text-base">Payment Completed 🎉</span>
+                                    </div>
+                                    <div className="space-y-2 text-sm">
+                                      <div className="flex justify-between border-b border-green-100 pb-1">
+                                        <span className="text-gray-600">Prize Amount</span>
+                                        <span className="font-bold text-green-700 text-base">£{parseFloat(win.prize_amount).toFixed(2)}</span>
+                                      </div>
+                                      <div className="flex justify-between border-b border-green-100 pb-1">
+                                        <span className="text-gray-600">Match Type</span>
+                                        <span className="font-semibold capitalize">{win.match_type}</span>
+                                      </div>
+                                      {win.payment_date && (
+                                        <div className="flex justify-between border-b border-green-100 pb-1">
+                                          <span className="text-gray-600">Payment Date</span>
+                                          <span className="font-semibold">{format(new Date(win.payment_date), 'MMM d, yyyy')}</span>
+                                        </div>
+                                      )}
+                                      <div className="flex justify-between">
+                                        <span className="text-gray-600">Draw Date</span>
+                                        <span className="font-semibold">
+                                          {win.draw?.draw_date ? format(new Date(win.draw.draw_date), 'MMM d, yyyy') : '—'}
+                                        </span>
+                                      </div>
+                                    </div>
+                                  </div>
+                                )}
+
+                                {/* ── CHARITY CONTRIBUTION BREAKDOWN ── */}
+                                {userContribution?.charity && (
+                                  <div className="bg-primary-50 border border-primary-200 rounded-xl p-3 mb-3">
+                                    <div className="flex items-center gap-2 mb-2">
+                                      <Heart size={15} className="text-primary-600" />
+                                      <span className="font-semibold text-primary-800 text-xs">Your Charity Contribution (from subscription)</span>
+                                    </div>
+                                    <div className="space-y-1 text-xs">
+                                      <div className="flex justify-between">
+                                        <span className="text-gray-600">Charity</span>
+                                        <span className="font-semibold text-gray-800">{userContribution.charity.name}</span>
+                                      </div>
+                                      <div className="flex justify-between">
+                                        <span className="text-gray-600">Your contribution rate</span>
+                                        <span className="font-semibold text-primary-600">{userContribution.percentage}%</span>
+                                      </div>
+                                      <div className="flex justify-between">
+                                        <span className="text-gray-600">Monthly amount</span>
+                                        <span className="font-semibold text-primary-600">
+                                          £{((subscription?.plan_type === 'yearly' ? 100/12 : 10) * userContribution.percentage / 100).toFixed(2)}/mo
+                                        </span>
+                                      </div>
+                                      <p className="text-gray-400 mt-1">
+                                        ℹ️ Charity contributions are automatically deducted from your subscription fee each month.
+                                      </p>
+                                    </div>
+                                  </div>
+                                )}
 
                                 {/* Proof upload */}
                                 {win.verification_status === 'pending' && !win.proof_image_url && (
@@ -813,6 +893,12 @@ export default function DashboardPage() {
                                 {win.proof_image_url && win.verification_status === 'pending' && (
                                   <div className="text-xs text-green-600 flex items-center gap-1 mt-2">
                                     <CheckCircle size={12} /> Proof submitted — awaiting admin review
+                                  </div>
+                                )}
+                                {win.verification_status === 'rejected' && (
+                                  <div className="mt-2 p-3 bg-red-50 border border-red-200 rounded-lg">
+                                    <p className="text-xs text-red-700 font-semibold">✗ Verification rejected by admin</p>
+                                    <p className="text-xs text-red-500 mt-1">Please contact support if you believe this is an error.</p>
                                   </div>
                                 )}
                               </div>
