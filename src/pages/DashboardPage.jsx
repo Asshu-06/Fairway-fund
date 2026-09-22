@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import {
   Trophy, Heart, TrendingUp, Calendar, Award,
   Plus, Edit2, Trash2, Save, X, Upload,
-  CheckCircle, AlertCircle, DollarSign
+  CheckCircle, AlertCircle, ChevronDown, ChevronUp, Zap
 } from 'lucide-react'
 import { useAuthStore } from '@/stores/authStore'
 import { useScoresStore } from '@/stores/scoresStore'
@@ -19,24 +19,26 @@ export default function DashboardPage() {
   const { scores, loadScores, addScore, updateScore, deleteScore } = useScoresStore()
   const { userContribution, loadUserContribution } = useCharitiesStore()
 
-  const [loading, setLoading]               = useState(true)
+  const [loading, setLoading]                 = useState(true)
   const [showCharityModal, setShowCharityModal] = useState(false)
-  const [winnings, setWinnings]             = useState([])
-  const [allDraws, setAllDraws]             = useState([])   // all draws from DB
-  const [drawsEntered, setDrawsEntered]     = useState([])   // draws this user entered
-  const [nextDraw, setNextDraw]             = useState(null)
-  const [toast, setToast]                   = useState(null)
+  const [winnings, setWinnings]               = useState([])
+  const [upcomingDraws, setUpcomingDraws]     = useState([])   // pending / simulated
+  const [pastDraws, setPastDraws]             = useState([])   // published
+  const [drawsEntered, setDrawsEntered]       = useState([])   // draw_entries for this user
+  const [enteringDraw, setEnteringDraw]       = useState(null) // drawId being entered
+  const [expandedDraw, setExpandedDraw]       = useState(null)
+  const [toast, setToast]                     = useState(null)
 
-  // Score form state
-  const [showAddScore, setShowAddScore]     = useState(false)
-  const [newScore, setNewScore]             = useState('')
-  const [newDate, setNewDate]               = useState(format(new Date(), 'yyyy-MM-dd'))
-  const [editingScore, setEditingScore]     = useState(null)
-  const [scoreLoading, setScoreLoading]     = useState(false)
+  // Score form
+  const [showAddScore, setShowAddScore]   = useState(false)
+  const [newScore, setNewScore]           = useState('')
+  const [newDate, setNewDate]             = useState(format(new Date(), 'yyyy-MM-dd'))
+  const [editingScore, setEditingScore]   = useState(null)
+  const [scoreLoading, setScoreLoading]   = useState(false)
 
   const showToast = (msg, type = 'success') => {
     setToast({ msg, type })
-    setTimeout(() => setToast(null), 3000)
+    setTimeout(() => setToast(null), 3500)
   }
 
   useEffect(() => { if (user) loadAll() }, [user])
@@ -46,69 +48,84 @@ export default function DashboardPage() {
       await Promise.all([
         loadScores(user.id),
         loadUserContribution(user.id),
-        loadWinnings(),
-        loadAllDraws(),
+        loadDraws(),
         loadDrawsEntered(),
+        loadWinnings(),
       ])
     } finally {
       setLoading(false)
     }
   }
 
-  /* ── Load ALL draws (admin-created) ── */
-  const loadAllDraws = async () => {
+  /* ── Fetch all draws, split into upcoming/past ── */
+  const loadDraws = async () => {
     const { data, error } = await supabase
       .from('draws')
-      .select('id, draw_date, status, total_prize_pool, jackpot_amount, active_subscribers_count, winning_numbers, rollover_amount, draw_type')
+      .select('id, draw_date, status, total_prize_pool, jackpot_amount, rollover_amount, active_subscribers_count, winning_numbers, draw_type')
       .order('draw_date', { ascending: false })
 
-    if (error) { console.error('loadAllDraws:', error); return }
-
-    setAllDraws(data || [])
-
-    // Set nextDraw = first upcoming (pending/simulated), fallback = latest published
-    const upcoming = (data || []).find(d => d.status === 'pending' || d.status === 'simulated')
-    const latest   = (data || [])[0]
-    setNextDraw(upcoming || latest || null)
+    if (error) { console.error('loadDraws:', error); return }
+    const all = data || []
+    setUpcomingDraws(all.filter(d => d.status === 'pending' || d.status === 'simulated'))
+    setPastDraws(all.filter(d => d.status === 'published'))
   }
 
-  /* ── Load draws this user entered ── */
+  /* ── Fetch draw_entries for this user ── */
   const loadDrawsEntered = async () => {
     const { data, error } = await supabase
       .from('draw_entries')
-      .select(`
-        id,
-        entry_numbers,
-        created_at,
-        draw:draws(id, draw_date, status, total_prize_pool, winning_numbers)
-      `)
+      .select('id, draw_id, entry_numbers, created_at')
       .eq('user_id', user.id)
-      .order('created_at', { ascending: false })
 
     if (error) { console.error('loadDrawsEntered:', error); return }
     setDrawsEntered(data || [])
   }
 
-  /* ── Load user winnings ── */
+  /* ── Fetch winnings ── */
   const loadWinnings = async () => {
     const { data, error } = await supabase
       .from('winners')
-      .select(`
-        id,
-        match_type,
-        prize_amount,
-        verification_status,
-        payment_status,
-        proof_image_url,
-        payment_date,
-        matched_numbers,
-        draw:draws(draw_date, winning_numbers, total_prize_pool)
-      `)
+      .select('id, draw_id, match_type, prize_amount, verification_status, payment_status, proof_image_url, matched_numbers, draw:draws(draw_date, winning_numbers)')
       .eq('user_id', user.id)
       .order('created_at', { ascending: false })
 
     if (error) { console.error('loadWinnings:', error); return }
     setWinnings(data || [])
+  }
+
+  /* ── Enter a draw (uses user's last 5 scores as entry numbers) ── */
+  const enterDraw = async (drawId) => {
+    if (scores.length < 5) {
+      showToast('You need 5 scores to enter a draw. Add more scores first!', 'error')
+      return
+    }
+    setEnteringDraw(drawId)
+    try {
+      const entryNumbers = scores
+        .slice(0, 5)
+        .map(s => s.score)
+        .sort((a, b) => a - b)
+
+      const { error } = await supabase
+        .from('draw_entries')
+        .insert({ draw_id: drawId, user_id: user.id, entry_numbers: entryNumbers })
+
+      if (error) {
+        if (error.code === '23505') {
+          showToast('You are already entered in this draw!', 'error')
+        } else {
+          throw error
+        }
+        return
+      }
+
+      showToast('🎉 Successfully entered the draw!')
+      await loadDrawsEntered()
+    } catch (err) {
+      showToast(err.message || 'Failed to enter draw', 'error')
+    } finally {
+      setEnteringDraw(null)
+    }
   }
 
   /* ── Score actions ── */
@@ -145,10 +162,10 @@ export default function DashboardPage() {
     }
   }
 
-  const handleDeleteScore = async (scoreId) => {
+  const handleDeleteScore = async (id) => {
     if (!confirm('Delete this score?')) return
     try {
-      await deleteScore(scoreId, user.id)
+      await deleteScore(id, user.id)
       showToast('Score deleted')
     } catch (err) {
       showToast('Failed to delete', 'error')
@@ -162,32 +179,31 @@ export default function DashboardPage() {
     try {
       const { error } = await supabase
         .from('winners')
-        .update({ proof_image_url: `proof_uploaded_${Date.now()}` })
+        .update({ proof_image_url: `proof_${winnerId}_${Date.now()}` })
         .eq('id', winnerId)
       if (error) throw error
-      showToast('Proof uploaded! Awaiting admin review.')
+      showToast('Proof submitted! Awaiting admin review.')
       await loadWinnings()
-    } catch (err) {
+    } catch {
       showToast('Upload failed', 'error')
     }
   }
 
   /* ── Helpers ── */
-  const subStatus  = subscription?.status || 'inactive'
+  const subStatus   = subscription?.status || 'inactive'
   const nextBilling = subscription?.current_period_end
-    ? format(new Date(subscription.current_period_end), 'MMM dd, yyyy')
-    : '—'
-  const totalWon   = winnings.reduce((s, w) => s + parseFloat(w.prize_amount || 0), 0)
+    ? format(new Date(subscription.current_period_end), 'MMM dd, yyyy') : '—'
+  const totalWon    = winnings.reduce((s, w) => s + parseFloat(w.prize_amount || 0), 0)
 
-  // For a given draw entry, find if user won
-  const getWinForDraw = (drawId) =>
-    winnings.find(w => w.draw && allDraws.find(d => d.id === drawId))
+  const isEntered = (drawId) => drawsEntered.some(e => e.draw_id === drawId)
+  const getEntry  = (drawId) => drawsEntered.find(e => e.draw_id === drawId)
+  const getWin    = (drawId) => winnings.find(w => w.draw_id === drawId)
 
-  const statusColor = {
-    pending:   'bg-amber-100 text-amber-700',
-    simulated: 'bg-blue-100 text-blue-700',
-    published: 'bg-green-100 text-green-700',
-  }
+  const verBadge = (s) => ({
+    approved: 'bg-green-100 text-green-700',
+    rejected: 'bg-red-100 text-red-600',
+    pending:  'bg-amber-100 text-amber-700',
+  }[s] || 'bg-gray-100 text-gray-600')
 
   if (loading) return (
     <DashboardLayout>
@@ -195,8 +211,10 @@ export default function DashboardPage() {
     </DashboardLayout>
   )
 
+  /* ─────────────────────────────── RENDER ─────────────────────────────── */
   return (
     <DashboardLayout>
+
       {/* Toast */}
       <AnimatePresence>
         {toast && (
@@ -208,7 +226,8 @@ export default function DashboardPage() {
       </AnimatePresence>
 
       <div className="space-y-6">
-        {/* Welcome */}
+
+        {/* Welcome banner */}
         <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}
           className="bg-gradient-to-r from-primary-600 to-primary-700 rounded-2xl p-6 text-white">
           <h1 className="text-2xl font-bold mb-1">Welcome back, {profile?.full_name || 'Golfer'}!</h1>
@@ -218,27 +237,28 @@ export default function DashboardPage() {
         {/* Stats row */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           {[
-            { label: 'Subscription', value: subStatus, icon: CheckCircle, color: subStatus === 'active' ? 'text-green-600' : 'text-red-500' },
-            { label: 'Scores',       value: `${scores.length}/5`, icon: TrendingUp, color: 'text-blue-600' },
+            { label: 'Subscription', value: subStatus,                 icon: CheckCircle, color: subStatus === 'active' ? 'text-green-600' : 'text-red-500' },
+            { label: 'Scores',       value: `${scores.length}/5`,      icon: TrendingUp,  color: 'text-blue-600' },
             { label: 'Charity %',    value: `${userContribution?.percentage || 0}%`, icon: Heart, color: 'text-red-500' },
-            { label: 'Total Won',    value: `£${totalWon.toFixed(2)}`, icon: Trophy, color: 'text-amber-600' },
+            { label: 'Total Won',    value: `£${totalWon.toFixed(2)}`, icon: Trophy,      color: 'text-amber-600' },
           ].map((s, i) => (
             <motion.div key={s.label} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: i * 0.08 }} className="card p-4">
+              transition={{ delay: i * 0.07 }} className="card p-4">
               <div className="flex items-center justify-between mb-2">
                 <s.icon size={20} className={s.color} />
-                <span className="text-xs text-gray-400 uppercase">{s.label}</span>
+                <span className="text-xs text-gray-400 uppercase tracking-wide">{s.label}</span>
               </div>
               <div className="text-xl font-bold text-gray-900 capitalize">{s.value}</div>
             </motion.div>
           ))}
         </div>
 
+        {/* ═══ Main grid ═══ */}
         <div className="grid lg:grid-cols-3 gap-6">
 
           {/* ── Golf Scores (2/3) ── */}
-          <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}
-            className="lg:col-span-2 card">
+          <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.2 }} className="lg:col-span-2 card">
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-xl font-bold text-gray-900 flex items-center gap-2">
                 <TrendingUp size={22} className="text-primary-600" /> My Golf Scores
@@ -251,12 +271,11 @@ export default function DashboardPage() {
               )}
             </div>
 
-            {/* Add score form */}
+            {/* Add score inline form */}
             <AnimatePresence>
               {showAddScore && (
                 <motion.form initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }}
-                  exit={{ opacity: 0, height: 0 }} onSubmit={handleAddScore}
-                  className="overflow-hidden mb-4">
+                  exit={{ opacity: 0, height: 0 }} onSubmit={handleAddScore} className="overflow-hidden mb-4">
                   <div className="bg-primary-50 border border-primary-200 rounded-xl p-4 flex flex-wrap gap-3 items-end">
                     <div className="flex-1 min-w-28">
                       <label className="label text-xs">Score (1–45)</label>
@@ -266,10 +285,8 @@ export default function DashboardPage() {
                     </div>
                     <div className="flex-1 min-w-40">
                       <label className="label text-xs">Date Played</label>
-                      <input type="date" value={newDate}
-                        onChange={e => setNewDate(e.target.value)}
-                        max={format(new Date(), 'yyyy-MM-dd')}
-                        className="input-field py-2" required />
+                      <input type="date" value={newDate} onChange={e => setNewDate(e.target.value)}
+                        max={format(new Date(), 'yyyy-MM-dd')} className="input-field py-2" required />
                     </div>
                     <div className="flex gap-2">
                       <button type="submit" disabled={scoreLoading}
@@ -280,14 +297,11 @@ export default function DashboardPage() {
                         className="btn-secondary py-2 px-3 text-sm"><X size={14} /></button>
                     </div>
                   </div>
-                  <p className="text-xs text-gray-400 mt-1 px-1">
-                    One score per date · Latest 5 kept · Oldest auto-replaced
-                  </p>
+                  <p className="text-xs text-gray-400 mt-1 px-1">One per date · Latest 5 kept · Oldest auto-replaced</p>
                 </motion.form>
               )}
             </AnimatePresence>
 
-            {/* Scores list */}
             {scores.length === 0 ? (
               <div className="text-center py-12">
                 <Trophy className="w-14 h-14 text-gray-200 mx-auto mb-3" />
@@ -299,16 +313,14 @@ export default function DashboardPage() {
                 {scores.map((score, idx) => (
                   <div key={score.id}>
                     {editingScore?.id === score.id ? (
-                      <motion.form initial={{ opacity: 0 }} animate={{ opacity: 1 }}
-                        onSubmit={handleSaveEdit}
+                      <motion.form initial={{ opacity: 0 }} animate={{ opacity: 1 }} onSubmit={handleSaveEdit}
                         className="flex flex-wrap gap-2 items-center bg-blue-50 border border-blue-200 rounded-xl p-3">
                         <input type="number" min="1" max="45" value={editingScore.score}
                           onChange={e => setEditingScore(s => ({ ...s, score: e.target.value }))}
                           className="input-field w-24 py-1.5 text-sm" />
                         <input type="date" value={editingScore.date}
                           onChange={e => setEditingScore(s => ({ ...s, date: e.target.value }))}
-                          max={format(new Date(), 'yyyy-MM-dd')}
-                          className="input-field flex-1 py-1.5 text-sm" />
+                          max={format(new Date(), 'yyyy-MM-dd')} className="input-field flex-1 py-1.5 text-sm" />
                         <button type="submit" disabled={scoreLoading}
                           className="btn-primary py-1.5 px-3 text-xs flex items-center gap-1">
                           {scoreLoading ? <LoadingSpinner size="sm" /> : <Save size={13} />} Save
@@ -353,7 +365,7 @@ export default function DashboardPage() {
             )}
           </motion.div>
 
-          {/* ── Right sidebar ── */}
+          {/* ── Sidebar ── */}
           <div className="space-y-4">
 
             {/* Subscription */}
@@ -362,20 +374,12 @@ export default function DashboardPage() {
                 <Calendar size={18} /> Subscription
               </h3>
               <div className="space-y-2 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-gray-500">Plan</span>
-                  <span className="font-semibold capitalize">{subscription?.plan_type || '—'}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-500">Status</span>
-                  <span className={`font-semibold capitalize ${subStatus === 'active' ? 'text-green-600' : 'text-red-500'}`}>
-                    {subStatus}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-500">Renews</span>
-                  <span className="font-semibold">{nextBilling}</span>
-                </div>
+                <div className="flex justify-between"><span className="text-gray-500">Plan</span>
+                  <span className="font-semibold capitalize">{subscription?.plan_type || '—'}</span></div>
+                <div className="flex justify-between"><span className="text-gray-500">Status</span>
+                  <span className={`font-semibold capitalize ${subStatus === 'active' ? 'text-green-600' : 'text-red-500'}`}>{subStatus}</span></div>
+                <div className="flex justify-between"><span className="text-gray-500">Renews</span>
+                  <span className="font-semibold">{nextBilling}</span></div>
               </div>
             </motion.div>
 
@@ -387,155 +391,121 @@ export default function DashboardPage() {
               {userContribution?.charity ? (
                 <div>
                   {userContribution.charity.image_url && (
-                    <img src={userContribution.charity.image_url} alt=""
-                      className="w-full h-24 object-cover rounded-lg mb-2" />
+                    <img src={userContribution.charity.image_url} alt="" className="w-full h-24 object-cover rounded-lg mb-2" />
                   )}
                   <div className="font-semibold text-gray-900 text-sm">{userContribution.charity.name}</div>
                   <div className="text-primary-600 font-bold text-xl mt-1">{userContribution.percentage}%</div>
                   <div className="text-xs text-gray-400 mb-3">of your subscription</div>
-                  <button onClick={() => setShowCharityModal(true)} className="w-full btn-secondary text-xs py-2">
-                    Change Charity
-                  </button>
+                  <button onClick={() => setShowCharityModal(true)} className="w-full btn-secondary text-xs py-2">Change Charity</button>
                 </div>
               ) : (
                 <div className="text-center py-4">
                   <p className="text-gray-400 text-sm mb-3">No charity selected</p>
-                  <button onClick={() => setShowCharityModal(true)} className="btn-primary w-full text-sm">
-                    Select Charity
-                  </button>
+                  <button onClick={() => setShowCharityModal(true)} className="btn-primary w-full text-sm">Select Charity</button>
                 </div>
               )}
             </motion.div>
 
-            {/* Next Draw from DB */}
-            <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.4 }}
-              className="card bg-gradient-to-br from-amber-50 to-amber-100 border border-amber-200">
-              <h3 className="font-bold text-gray-900 mb-3 flex items-center gap-2">
-                <Trophy size={18} className="text-amber-600" /> Next Draw
-              </h3>
-              {nextDraw ? (
-                <>
-                  <div className="text-2xl font-bold text-gray-900">
-                    {format(new Date(nextDraw.draw_date), 'MMM d, yyyy')}
-                  </div>
-                  <div className="mt-1 mb-3">
-                    <span className={`text-xs px-2 py-0.5 rounded-full font-semibold ${statusColor[nextDraw.status] || 'bg-gray-100 text-gray-600'}`}>
-                      {nextDraw.status === 'published' ? 'Results out' :
-                       nextDraw.status === 'simulated' ? 'Draw simulated' : 'Upcoming'}
-                    </span>
-                  </div>
-                  <div className="bg-white rounded-xl p-3 mb-3 space-y-1.5 text-sm">
-                    <div className="flex justify-between">
-                      <span className="text-gray-500">Prize Pool</span>
-                      <span className="font-bold text-amber-600">
-                        £{parseFloat(nextDraw.total_prize_pool || 0).toFixed(2)}
+            {/* Winnings summary */}
+            {winnings.length > 0 && (
+              <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.4 }}
+                className="card bg-gradient-to-br from-amber-50 to-amber-100 border border-amber-200">
+                <h3 className="font-bold text-gray-900 mb-3 flex items-center gap-2">
+                  <Award size={18} className="text-amber-600" /> My Winnings
+                </h3>
+                <div className="text-3xl font-bold text-amber-700 mb-1">£{totalWon.toFixed(2)}</div>
+                <div className="text-xs text-gray-600 mb-2">{winnings.length} prize{winnings.length !== 1 ? 's' : ''} won</div>
+                <div className="space-y-1">
+                  {winnings.slice(0, 3).map(w => (
+                    <div key={w.id} className="flex justify-between text-xs">
+                      <span className="text-gray-600">{w.match_type}</span>
+                      <span className={`font-semibold px-2 py-0.5 rounded-full ${verBadge(w.verification_status)}`}>
+                        {w.verification_status}
                       </span>
                     </div>
-                    <div className="flex justify-between">
-                      <span className="text-gray-500">Jackpot (5-match)</span>
-                      <span className="font-bold text-primary-600">
-                        £{parseFloat(nextDraw.jackpot_amount || (nextDraw.total_prize_pool * 0.40) || 0).toFixed(2)}
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-gray-500">Type</span>
-                      <span className="font-semibold capitalize">{nextDraw.draw_type}</span>
-                    </div>
-                  </div>
-                  <div className={`text-xs font-semibold flex items-center gap-1.5 ${scores.length >= 5 ? 'text-green-700' : 'text-amber-700'}`}>
-                    {scores.length >= 5
-                      ? '✅ You\'re entered in this draw!'
-                      : `⚠️ Add ${5 - scores.length} more score${5 - scores.length !== 1 ? 's' : ''} to enter`}
-                  </div>
-                </>
-              ) : (
-                <div className="text-sm text-gray-500">
-                  No draw scheduled yet. Admin will create one soon.
+                  ))}
                 </div>
-              )}
-            </motion.div>
+              </motion.div>
+            )}
           </div>
         </div>
 
-        {/* ── All Draws List ── */}
+        {/* ═══ UPCOMING DRAWS ═══ */}
         <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.45 }} className="card">
           <h2 className="text-xl font-bold text-gray-900 mb-4 flex items-center gap-2">
-            <Calendar size={22} className="text-purple-500" /> Draw History
+            <Zap size={22} className="text-amber-500" /> Upcoming Draws
+            {upcomingDraws.length > 0 && (
+              <span className="bg-amber-100 text-amber-700 text-xs font-bold px-2 py-0.5 rounded-full">
+                {upcomingDraws.length}
+              </span>
+            )}
           </h2>
 
-          {allDraws.length === 0 ? (
+          {upcomingDraws.length === 0 ? (
             <div className="text-center py-10 text-gray-400">
               <Calendar size={36} className="mx-auto mb-2 opacity-30" />
-              <p className="text-sm">No draws created yet — admin will schedule the first draw soon.</p>
+              <p className="text-sm">No upcoming draws scheduled yet.</p>
+              <p className="text-xs mt-1">The admin will create new draws soon — check back later!</p>
             </div>
           ) : (
-            <div className="space-y-3">
-              {allDraws.map(draw => {
-                // Check if user entered this draw
-                const entry = drawsEntered.find(e => e.draw?.id === draw.id || e.draw_id === draw.id)
-                // Check if user won this draw
-                const win = winnings.find(w => {
-                  const drawDate = w.draw?.draw_date
-                  return drawDate && draw.draw_date && drawDate === draw.draw_date
-                })
+            <div className="space-y-4">
+              {upcomingDraws.map(draw => {
+                const entered = isEntered(draw.id)
+                const entry   = getEntry(draw.id)
+                const canEnter = scores.length >= 5 && !entered
 
                 return (
                   <div key={draw.id}
-                    className={`rounded-xl border-2 p-4 transition-all ${win ? 'border-amber-400 bg-amber-50' : 'border-gray-100 bg-gray-50'}`}>
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      {/* Draw info */}
+                    className={`rounded-2xl border-2 p-5 transition-all ${entered ? 'border-green-300 bg-green-50' : 'border-primary-200 bg-primary-50'}`}>
+                    <div className="flex flex-wrap items-start justify-between gap-4">
                       <div className="flex-1">
-                        <div className="flex flex-wrap items-center gap-2 mb-1">
-                          <span className="font-bold text-gray-900">
-                            {format(new Date(draw.draw_date), 'MMMM d, yyyy')} Draw
-                          </span>
-                          <span className={`text-xs px-2 py-0.5 rounded-full font-semibold ${statusColor[draw.status] || 'bg-gray-100 text-gray-600'}`}>
-                            {draw.status}
+                        {/* Header */}
+                        <div className="flex flex-wrap items-center gap-2 mb-2">
+                          <h3 className="text-lg font-bold text-gray-900">
+                            {format(new Date(draw.draw_date), 'MMMM d, yyyy')}
+                          </h3>
+                          <span className={`text-xs px-2 py-0.5 rounded-full font-semibold ${
+                            draw.status === 'simulated' ? 'bg-blue-100 text-blue-700' : 'bg-amber-100 text-amber-700'
+                          }`}>
+                            {draw.status === 'simulated' ? '🔵 Simulated' : '⏳ Upcoming'}
                           </span>
                           <span className="text-xs bg-gray-200 text-gray-600 px-2 py-0.5 rounded-full capitalize">
                             {draw.draw_type}
                           </span>
-                          {win && (
-                            <span className="text-xs bg-amber-400 text-white px-2 py-0.5 rounded-full font-bold flex items-center gap-1">
-                              🏆 You Won!
+                          {draw.rollover_amount > 0 && (
+                            <span className="text-xs bg-amber-200 text-amber-800 px-2 py-0.5 rounded-full font-semibold">
+                              🔄 Rollover £{parseFloat(draw.rollover_amount).toFixed(2)}
                             </span>
                           )}
                         </div>
 
-                        <div className="text-sm text-gray-500 mb-2">
-                          Pool: <span className="font-semibold text-gray-700">£{parseFloat(draw.total_prize_pool || 0).toFixed(2)}</span>
-                          {' · '}Jackpot: <span className="font-semibold text-primary-600">£{parseFloat(draw.jackpot_amount || draw.total_prize_pool * 0.40 || 0).toFixed(2)}</span>
-                          {' · '}{draw.active_subscribers_count} subscribers
+                        {/* Prize info */}
+                        <div className="grid grid-cols-3 gap-3 mb-3">
+                          {[
+                            { label: 'Total Pool', value: `£${parseFloat(draw.total_prize_pool || 0).toFixed(2)}`, color: 'text-amber-700' },
+                            { label: 'Jackpot (5-match)', value: `£${parseFloat(draw.jackpot_amount || draw.total_prize_pool * 0.40 || 0).toFixed(2)}`, color: 'text-primary-600' },
+                            { label: 'Subscribers', value: draw.active_subscribers_count, color: 'text-gray-700' },
+                          ].map(item => (
+                            <div key={item.label} className="bg-white rounded-xl p-3 text-center shadow-sm">
+                              <div className={`text-lg font-bold ${item.color}`}>{item.value}</div>
+                              <div className="text-xs text-gray-400 mt-0.5">{item.label}</div>
+                            </div>
+                          ))}
                         </div>
 
-                        {/* Winning numbers (only if published) */}
-                        {draw.status === 'published' && draw.winning_numbers?.length > 0 && (
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="text-xs text-gray-500 font-semibold">Winning numbers:</span>
-                            {draw.winning_numbers.map((n, i) => (
-                              <span key={i}
-                                className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold ${
-                                  entry?.entry_numbers?.includes(n)
-                                    ? 'bg-amber-400 text-white ring-2 ring-amber-500'
-                                    : 'bg-primary-100 text-primary-700'
-                                }`}>
-                                {n}
-                              </span>
-                            ))}
-                          </div>
-                        )}
+                        {/* Prize breakdown */}
+                        <div className="flex flex-wrap gap-2 text-xs text-gray-600">
+                          <span className="bg-white px-2 py-1 rounded-lg">5-match: £{(draw.total_prize_pool * 0.40).toFixed(2)}</span>
+                          <span className="bg-white px-2 py-1 rounded-lg">4-match: £{(draw.total_prize_pool * 0.35).toFixed(2)}</span>
+                          <span className="bg-white px-2 py-1 rounded-lg">3-match: £{(draw.total_prize_pool * 0.25).toFixed(2)}</span>
+                        </div>
 
                         {/* User's entry numbers */}
-                        {entry && (
-                          <div className="flex items-center gap-2 mt-2 flex-wrap">
-                            <span className="text-xs text-gray-500 font-semibold">Your numbers:</span>
-                            {entry.entry_numbers?.map((n, i) => (
-                              <span key={i}
-                                className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold ${
-                                  draw.winning_numbers?.includes(n)
-                                    ? 'bg-amber-400 text-white ring-2 ring-amber-500'
-                                    : 'bg-gray-200 text-gray-600'
-                                }`}>
+                        {entered && entry?.entry_numbers && (
+                          <div className="mt-3 flex items-center gap-2 flex-wrap">
+                            <span className="text-xs font-semibold text-green-700">Your entry numbers:</span>
+                            {entry.entry_numbers.map((n, i) => (
+                              <span key={i} className="w-8 h-8 bg-green-200 text-green-800 rounded-full flex items-center justify-center text-xs font-bold">
                                 {n}
                               </span>
                             ))}
@@ -543,62 +513,37 @@ export default function DashboardPage() {
                         )}
                       </div>
 
-                      {/* Status / Win card */}
-                      <div className="flex flex-col items-end gap-2 text-right">
-                        {entry ? (
-                          <span className="text-xs bg-green-100 text-green-700 px-2 py-1 rounded-full font-semibold">
-                            ✓ Entered
-                          </span>
-                        ) : draw.status !== 'published' ? (
-                          <span className="text-xs bg-gray-100 text-gray-500 px-2 py-1 rounded-full">
-                            Not entered
-                          </span>
-                        ) : null}
-
-                        {/* Win details */}
-                        {win && (
-                          <div className="bg-amber-100 border border-amber-300 rounded-xl p-3 text-left min-w-36">
-                            <div className="text-xs text-amber-700 font-semibold mb-1">🏆 {win.match_type}</div>
-                            <div className="text-xl font-bold text-amber-700">
-                              £{parseFloat(win.prize_amount).toFixed(2)}
-                            </div>
-                            <div className="flex gap-1 mt-2 flex-wrap">
-                              <span className={`text-xs px-2 py-0.5 rounded-full font-semibold ${
-                                win.verification_status === 'approved' ? 'bg-green-100 text-green-700' :
-                                win.verification_status === 'rejected' ? 'bg-red-100 text-red-600' :
-                                'bg-amber-200 text-amber-800'}`}>
-                                {win.verification_status === 'approved' ? '✓ Verified' :
-                                 win.verification_status === 'rejected' ? '✗ Rejected' : '⏳ Pending'}
-                              </span>
-                              <span className={`text-xs px-2 py-0.5 rounded-full font-semibold ${
-                                win.payment_status === 'paid' ? 'bg-blue-100 text-blue-700' : 'bg-gray-100 text-gray-500'}`}>
-                                {win.payment_status === 'paid' ? '💷 Paid' : 'Awaiting payment'}
-                              </span>
+                      {/* Enter / Entered button */}
+                      <div className="flex flex-col items-end gap-2">
+                        {entered ? (
+                          <div className="flex flex-col items-end gap-1">
+                            <span className="inline-flex items-center gap-1.5 bg-green-600 text-white px-4 py-2 rounded-xl font-semibold text-sm">
+                              <CheckCircle size={16} /> Entered!
+                            </span>
+                            <span className="text-xs text-green-600">Good luck! 🍀</span>
+                          </div>
+                        ) : scores.length < 5 ? (
+                          <div className="text-right">
+                            <span className="inline-flex items-center gap-1.5 bg-gray-200 text-gray-500 px-4 py-2 rounded-xl font-semibold text-sm cursor-not-allowed">
+                              Need 5 Scores
+                            </span>
+                            <div className="text-xs text-amber-600 mt-1">
+                              Add {5 - scores.length} more score{5 - scores.length !== 1 ? 's' : ''}
                             </div>
                           </div>
+                        ) : (
+                          <button
+                            onClick={() => enterDraw(draw.id)}
+                            disabled={enteringDraw === draw.id}
+                            className="btn-primary flex items-center gap-2 py-2.5 px-5 disabled:opacity-60"
+                          >
+                            {enteringDraw === draw.id
+                              ? <><LoadingSpinner size="sm" /> Entering...</>
+                              : <><Trophy size={16} /> Enter Draw</>}
+                          </button>
                         )}
                       </div>
                     </div>
-
-                    {/* Proof upload if won but not yet submitted */}
-                    {win && win.verification_status === 'pending' && !win.proof_image_url && (
-                      <div className="mt-3 pt-3 border-t border-amber-200">
-                        <p className="text-xs text-amber-800 mb-2 font-semibold">
-                          ⬆️ Upload a screenshot of your scores to verify your win:
-                        </p>
-                        <label className="flex items-center gap-2 cursor-pointer bg-white border-2 border-dashed border-amber-300 rounded-lg p-3 hover:border-amber-500 transition-colors">
-                          <Upload size={16} className="text-amber-500" />
-                          <span className="text-xs text-gray-600">Click to upload proof (JPG/PNG, max 5MB)</span>
-                          <input type="file" accept="image/*" className="hidden"
-                            onChange={e => handleProofUpload(win.id, e.target.files[0])} />
-                        </label>
-                      </div>
-                    )}
-                    {win && win.proof_image_url && win.verification_status === 'pending' && (
-                      <div className="mt-2 text-xs text-green-600 flex items-center gap-1">
-                        <CheckCircle size={12} /> Proof submitted — awaiting admin review
-                      </div>
-                    )}
                   </div>
                 )
               })}
@@ -606,33 +551,151 @@ export default function DashboardPage() {
           )}
         </motion.div>
 
-        {/* ── Winnings Summary ── */}
-        {winnings.length > 0 && (
+        {/* ═══ PAST DRAWS / RESULTS ═══ */}
+        {pastDraws.length > 0 && (
           <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.5 }} className="card">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-xl font-bold text-gray-900 flex items-center gap-2">
-                <Award size={22} className="text-amber-500" /> My Winnings Summary
-              </h2>
-              <div className="text-right">
-                <div className="text-xs text-gray-500">Total Won</div>
-                <div className="text-xl font-bold text-primary-600">£{totalWon.toFixed(2)}</div>
-              </div>
-            </div>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-              {[
-                { label: 'Total Prizes', value: winnings.length },
-                { label: 'Verified', value: winnings.filter(w => w.verification_status === 'approved').length },
-                { label: 'Pending Review', value: winnings.filter(w => w.verification_status === 'pending').length },
-                { label: 'Paid Out', value: `£${winnings.filter(w => w.payment_status === 'paid').reduce((s, w) => s + parseFloat(w.prize_amount), 0).toFixed(2)}` },
-              ].map(s => (
-                <div key={s.label} className="bg-gray-50 rounded-xl p-3 text-center">
-                  <div className="text-xl font-bold text-gray-900">{s.value}</div>
-                  <div className="text-xs text-gray-500 mt-1">{s.label}</div>
-                </div>
-              ))}
+            <h2 className="text-xl font-bold text-gray-900 mb-4 flex items-center gap-2">
+              <Trophy size={22} className="text-gray-400" /> Past Draw Results
+            </h2>
+
+            <div className="space-y-3">
+              {pastDraws.map(draw => {
+                const entry   = getEntry(draw.id)
+                const win     = getWin(draw.id)
+                const isOpen  = expandedDraw === draw.id
+
+                return (
+                  <div key={draw.id}
+                    className={`rounded-xl border-2 overflow-hidden transition-all ${win ? 'border-amber-300' : 'border-gray-200'}`}>
+                    {/* Row header */}
+                    <div
+                      className={`flex items-center justify-between p-4 cursor-pointer hover:bg-gray-50 transition-colors ${win ? 'bg-amber-50' : 'bg-white'}`}
+                      onClick={() => setExpandedDraw(isOpen ? null : draw.id)}
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-bold text-gray-900">
+                          {format(new Date(draw.draw_date), 'MMM d, yyyy')}
+                        </span>
+                        <span className="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full font-semibold">
+                          Published
+                        </span>
+                        {win && (
+                          <span className="text-xs bg-amber-400 text-white px-2 py-0.5 rounded-full font-bold">
+                            🏆 {win.match_type} — £{parseFloat(win.prize_amount).toFixed(2)}
+                          </span>
+                        )}
+                        {entry && !win && (
+                          <span className="text-xs bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full">
+                            Entered · No match
+                          </span>
+                        )}
+                        {!entry && (
+                          <span className="text-xs bg-gray-100 text-gray-400 px-2 py-0.5 rounded-full">
+                            Not entered
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className="text-sm text-gray-500 hidden sm:block">
+                          Pool: £{parseFloat(draw.total_prize_pool || 0).toFixed(2)}
+                        </span>
+                        {isOpen ? <ChevronUp size={18} className="text-gray-400" /> : <ChevronDown size={18} className="text-gray-400" />}
+                      </div>
+                    </div>
+
+                    {/* Expanded details */}
+                    <AnimatePresence>
+                      {isOpen && (
+                        <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }}
+                          exit={{ height: 0, opacity: 0 }} className="overflow-hidden border-t bg-gray-50">
+                          <div className="p-4 space-y-3">
+                            {/* Winning numbers */}
+                            <div>
+                              <div className="text-xs font-semibold text-gray-600 mb-2">Winning Numbers:</div>
+                              <div className="flex gap-2 flex-wrap">
+                                {draw.winning_numbers?.map((n, i) => (
+                                  <span key={i}
+                                    className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm ${
+                                      entry?.entry_numbers?.includes(n)
+                                        ? 'bg-amber-400 text-white ring-2 ring-amber-500 shadow-md'
+                                        : 'bg-primary-100 text-primary-700'
+                                    }`}>
+                                    {n}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+
+                            {/* Your entry */}
+                            {entry?.entry_numbers && (
+                              <div>
+                                <div className="text-xs font-semibold text-gray-600 mb-2">Your Numbers (matched = gold):</div>
+                                <div className="flex gap-2 flex-wrap">
+                                  {entry.entry_numbers.map((n, i) => (
+                                    <span key={i}
+                                      className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm ${
+                                        draw.winning_numbers?.includes(n)
+                                          ? 'bg-amber-400 text-white ring-2 ring-amber-500 shadow-md'
+                                          : 'bg-gray-200 text-gray-600'
+                                      }`}>
+                                      {n}
+                                    </span>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Win details */}
+                            {win && (
+                              <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
+                                <div className="font-bold text-amber-800 mb-2">🏆 You won the {win.match_type}!</div>
+                                <div className="text-3xl font-bold text-amber-700 mb-3">
+                                  £{parseFloat(win.prize_amount).toFixed(2)}
+                                </div>
+                                <div className="flex gap-2 flex-wrap mb-3">
+                                  <span className={`text-xs px-2 py-1 rounded-full font-semibold ${verBadge(win.verification_status)}`}>
+                                    {win.verification_status === 'approved' ? '✓ Verified' :
+                                     win.verification_status === 'rejected' ? '✗ Rejected' : '⏳ Pending verification'}
+                                  </span>
+                                  <span className={`text-xs px-2 py-1 rounded-full font-semibold ${
+                                    win.payment_status === 'paid' ? 'bg-blue-100 text-blue-700' : 'bg-gray-100 text-gray-600'
+                                  }`}>
+                                    {win.payment_status === 'paid' ? '💷 Paid' : '⏳ Payment pending'}
+                                  </span>
+                                </div>
+
+                                {/* Proof upload */}
+                                {win.verification_status === 'pending' && !win.proof_image_url && (
+                                  <div>
+                                    <p className="text-xs text-amber-700 mb-2 font-semibold">
+                                      Upload a screenshot of your scores to verify your win:
+                                    </p>
+                                    <label className="flex items-center gap-2 cursor-pointer bg-white border-2 border-dashed border-amber-300 rounded-lg p-3 hover:border-amber-500 transition-colors">
+                                      <Upload size={16} className="text-amber-500" />
+                                      <span className="text-xs text-gray-600">Click to upload proof (JPG/PNG, max 5MB)</span>
+                                      <input type="file" accept="image/*" className="hidden"
+                                        onChange={e => handleProofUpload(win.id, e.target.files[0])} />
+                                    </label>
+                                  </div>
+                                )}
+                                {win.proof_image_url && win.verification_status === 'pending' && (
+                                  <div className="text-xs text-green-600 flex items-center gap-1">
+                                    <CheckCircle size={12} /> Proof submitted — awaiting admin review
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                )
+              })}
             </div>
           </motion.div>
         )}
+
       </div>
 
       {showCharityModal && (
