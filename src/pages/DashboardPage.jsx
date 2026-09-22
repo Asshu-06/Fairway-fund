@@ -64,7 +64,13 @@ export default function DashboardPage() {
       .select('id, draw_date, status, total_prize_pool, jackpot_amount, rollover_amount, active_subscribers_count, winning_numbers, draw_type')
       .order('draw_date', { ascending: false })
 
-    if (error) { console.error('loadDraws:', error); return }
+    if (error) {
+      console.error('loadDraws error:', JSON.stringify(error))
+      showToast('Failed to load draws: ' + error.message, 'error')
+      return
+    }
+
+    console.log('loadDraws result:', data?.length, 'draws', data?.map(d => `${d.draw_date}:${d.status}`))
     const all = data || []
     setUpcomingDraws(all.filter(d => d.status === 'pending' || d.status === 'simulated'))
     setPastDraws(all.filter(d => d.status === 'published'))
@@ -432,14 +438,22 @@ export default function DashboardPage() {
 
         {/* ═══ UPCOMING DRAWS ═══ */}
         <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.45 }} className="card">
-          <h2 className="text-xl font-bold text-gray-900 mb-4 flex items-center gap-2">
-            <Zap size={22} className="text-amber-500" /> Upcoming Draws
-            {upcomingDraws.length > 0 && (
-              <span className="bg-amber-100 text-amber-700 text-xs font-bold px-2 py-0.5 rounded-full">
-                {upcomingDraws.length}
-              </span>
-            )}
-          </h2>
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-xl font-bold text-gray-900 flex items-center gap-2">
+              <Zap size={22} className="text-amber-500" /> Upcoming Draws
+              {upcomingDraws.length > 0 && (
+                <span className="bg-amber-100 text-amber-700 text-xs font-bold px-2 py-0.5 rounded-full">
+                  {upcomingDraws.length}
+                </span>
+              )}
+            </h2>
+            <button
+              onClick={async () => { await loadDraws(); await loadDrawsEntered() }}
+              className="text-sm text-primary-600 hover:underline flex items-center gap-1"
+            >
+              ↻ Refresh
+            </button>
+          </div>
 
           {upcomingDraws.length === 0 ? (
             <div className="text-center py-10 text-gray-400">
