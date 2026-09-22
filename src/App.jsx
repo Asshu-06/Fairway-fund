@@ -11,6 +11,7 @@ import SubscribePage from './pages/SubscribePage'
 
 // Pages - User
 import DashboardPage from './pages/DashboardPage'
+import MessagesPage from './pages/MessagesPage'
 
 // Pages - Admin
 import AdminDashboard from './pages/admin/AdminDashboard'
@@ -50,6 +51,7 @@ function App() {
 
         {/* ── Protected user ── */}
         <Route path="/dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
+        <Route path="/messages"  element={<ProtectedRoute><MessagesPage /></ProtectedRoute>} />
 
         {/* ── Admin ── */}
         <Route path="/admin"             element={<AdminRoute><AdminDashboard /></AdminRoute>} />

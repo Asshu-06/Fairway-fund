@@ -1,13 +1,43 @@
 import { Link, useNavigate, useLocation } from 'react-router-dom'
-import { Home, Heart, Trophy, LogOut, Menu, X, CreditCard } from 'lucide-react'
-import { useState } from 'react'
+import { Home, Heart, LogOut, Menu, X, CreditCard, Bell, MessageSquare } from 'lucide-react'
+import { useState, useEffect } from 'react'
 import { useAuthStore } from '@/stores/authStore'
+import { supabase } from '@/lib/supabase'
 
 export default function DashboardLayout({ children }) {
   const navigate = useNavigate()
   const location = useLocation()
-  const { profile, subscription, signOut } = useAuthStore()
+  const { profile, subscription, signOut, user } = useAuthStore()
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [unreadCount, setUnreadCount] = useState(0)
+
+  // Load unread message count
+  useEffect(() => {
+    if (!user) return
+    loadUnreadCount()
+
+    // Real-time listener for new messages
+    const channel = supabase
+      .channel('layout-messages')
+      .on('postgres_changes', {
+        event: '*', schema: 'public',
+        table: 'winner_messages',
+        filter: `user_id=eq.${user.id}`
+      }, () => loadUnreadCount())
+      .subscribe()
+
+    return () => supabase.removeChannel(channel)
+  }, [user])
+
+  const loadUnreadCount = async () => {
+    if (!user) return
+    const { count } = await supabase
+      .from('winner_messages')
+      .select('*', { count: 'exact', head: true })
+      .eq('user_id', user.id)
+      .eq('read_by_user', false)
+    setUnreadCount(count || 0)
+  }
 
   const handleSignOut = async () => {
     await signOut()
@@ -16,7 +46,8 @@ export default function DashboardLayout({ children }) {
 
   const nav = [
     { name: 'Dashboard', href: '/dashboard', icon: Home },
-    { name: 'Charities',  href: '/charities',  icon: Heart },
+    { name: 'Messages',  href: '/messages',  icon: MessageSquare, badge: unreadCount },
+    { name: 'Charities', href: '/charities',  icon: Heart },
   ]
 
   const isActive = (href) => location.pathname === href
@@ -27,6 +58,7 @@ export default function DashboardLayout({ children }) {
       <nav className="bg-white shadow-sm sticky top-0 z-40">
         <div className="max-w-7xl mx-auto px-4">
           <div className="flex justify-between items-center h-16">
+
             {/* Left */}
             <div className="flex items-center gap-3">
               <button onClick={() => setSidebarOpen(!sidebarOpen)}
@@ -44,11 +76,11 @@ export default function DashboardLayout({ children }) {
             </div>
 
             {/* Right */}
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2">
               {/* Subscription badge */}
               {subscription?.status === 'active' ? (
                 <span className="hidden sm:inline-flex items-center gap-1 text-xs bg-green-100 text-green-700 font-semibold px-3 py-1 rounded-full">
-                  <span className="w-1.5 h-1.5 bg-green-500 rounded-full"></span>
+                  <span className="w-1.5 h-1.5 bg-green-500 rounded-full" />
                   Active
                 </span>
               ) : (
@@ -57,6 +89,18 @@ export default function DashboardLayout({ children }) {
                   <CreditCard size={12} /> Subscribe
                 </Link>
               )}
+
+              {/* ── Message Bell Icon ── */}
+              <Link to="/messages"
+                className="relative p-2 rounded-lg hover:bg-blue-50 transition-colors"
+                title="Messages">
+                <Bell size={20} className={unreadCount > 0 ? 'text-blue-600' : 'text-gray-400'} />
+                {unreadCount > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] bg-red-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center px-1 leading-none">
+                    {unreadCount > 9 ? '9+' : unreadCount}
+                  </span>
+                )}
+              </Link>
 
               {/* User name */}
               <div className="text-right hidden sm:block">
@@ -94,7 +138,17 @@ export default function DashboardLayout({ children }) {
                   : 'text-gray-700 hover:bg-gray-100'
               }`}>
               <item.icon size={18} />
-              {item.name}
+              <span className="flex-1">{item.name}</span>
+              {/* Unread badge in sidebar */}
+              {item.badge > 0 && (
+                <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${
+                  isActive(item.href)
+                    ? 'bg-white text-primary-600'
+                    : 'bg-red-500 text-white'
+                }`}>
+                  {item.badge > 9 ? '9+' : item.badge}
+                </span>
+              )}
             </Link>
           ))}
 

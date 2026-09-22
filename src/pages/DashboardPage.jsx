@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import {
   Trophy, Heart, TrendingUp, Calendar, Award,
   Plus, Edit2, Trash2, Save, X, Upload,
-  CheckCircle, AlertCircle, ChevronDown, ChevronUp, Zap
+  CheckCircle, AlertCircle, ChevronDown, ChevronUp, Zap, MessageSquare
 } from 'lucide-react'
 import { useAuthStore } from '@/stores/authStore'
 import { useScoresStore } from '@/stores/scoresStore'
@@ -11,7 +11,6 @@ import { useCharitiesStore } from '@/stores/charitiesStore'
 import { supabase } from '@/lib/supabase'
 import DashboardLayout from '@/components/DashboardLayout'
 import CharitySelectionModal from '@/components/CharitySelectionModal'
-import PaymentDetailsForm from '@/components/PaymentDetailsForm'
 import LoadingSpinner from '@/components/LoadingSpinner'
 import { format } from 'date-fns'
 
@@ -497,75 +496,37 @@ export default function DashboardPage() {
               )}
             </motion.div>
 
-            {/* ── Messages from Admin ── */}
+            {/* ── Messages notification card (moved to /messages page) ── */}
             {winnerMessages.length > 0 && (
-              <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.38 }}
-                className="card border-l-4 border-l-blue-400">
-                <h3 className="font-bold text-gray-900 mb-3 flex items-center gap-2">
-                  <span className="text-lg">📬</span> Messages from Digital Heroes
-                  {winnerMessages.filter(m => !m.read_by_user).length > 0 && (
-                    <span className="bg-red-500 text-white text-xs font-bold px-2 py-0.5 rounded-full">
-                      {winnerMessages.filter(m => !m.read_by_user).length} new
-                    </span>
-                  )}
-                </h3>
-                <div className="space-y-4">
-                  {winnerMessages.map(msg => {
-                    // Find the winner this message is for
-                    const relatedWinner = winnings.find(w => w.id === msg.winner_id)
-
-                    return (
-                      <div key={msg.id}
-                        className={`rounded-xl border p-4 transition-all ${
-                          !msg.read_by_user ? 'border-blue-300 bg-blue-50' : 'border-gray-200 bg-gray-50'
-                        }`}>
-                        {/* Message header */}
-                        <div
-                          className="flex items-start justify-between gap-3 mb-2 cursor-pointer"
-                          onClick={() => !msg.read_by_user && markMessageRead(msg.id)}
-                        >
-                          <div className="flex items-center gap-2">
-                            {!msg.read_by_user && (
-                              <span className="w-2 h-2 bg-blue-500 rounded-full flex-shrink-0 mt-1" />
-                            )}
-                            <span className="font-bold text-gray-900 text-sm">{msg.subject}</span>
-                          </div>
-                          <span className="text-xs text-gray-400 flex-shrink-0">
-                            {format(new Date(msg.created_at), 'MMM d, yyyy')}
-                          </span>
-                        </div>
-
-                        {/* Message body */}
-                        <pre className="text-sm text-gray-700 whitespace-pre-wrap font-sans leading-relaxed mb-3">
-                          {msg.message}
-                        </pre>
-
-                        {!msg.read_by_user && (
-                          <div
-                            className="text-xs text-blue-500 mb-2 cursor-pointer"
-                            onClick={() => markMessageRead(msg.id)}
-                          >
-                            Click to mark as read
-                          </div>
-                        )}
-
-                        {/* Payment details form — show if message is about payment */}
-                        {relatedWinner &&
-                         relatedWinner.verification_status === 'approved' &&
-                         relatedWinner.payment_status === 'pending' && (
-                          <PaymentDetailsForm
-                            winnerId={relatedWinner.id}
-                            messageId={msg.id}
-                            onSubmitted={() => {
-                              markMessageRead(msg.id)
-                              showToast('✅ Payment details submitted! Admin will process within 3–5 days.')
-                            }}
-                          />
-                        )}
+              <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.38 }}>
+                <Link to="/messages"
+                  className="flex items-center justify-between p-4 bg-blue-50 border-2 border-blue-200 rounded-2xl hover:bg-blue-100 hover:border-blue-300 transition-all group">
+                  <div className="flex items-center gap-3">
+                    <div className="relative">
+                      <div className="w-10 h-10 bg-blue-200 rounded-xl flex items-center justify-center">
+                        <MessageSquare size={20} className="text-blue-700" />
                       </div>
-                    )
-                  })}
-                </div>
+                      {winnerMessages.filter(m => !m.read_by_user).length > 0 && (
+                        <span className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center">
+                          {winnerMessages.filter(m => !m.read_by_user).length > 9 ? '9+' : winnerMessages.filter(m => !m.read_by_user).length}
+                        </span>
+                      )}
+                    </div>
+                    <div>
+                      <div className="font-bold text-blue-900 text-sm">
+                        Messages from Digital Heroes
+                      </div>
+                      <div className="text-xs text-blue-600 mt-0.5">
+                        {winnerMessages.filter(m => !m.read_by_user).length > 0
+                          ? `${winnerMessages.filter(m => !m.read_by_user).length} unread message${winnerMessages.filter(m => !m.read_by_user).length !== 1 ? 's' : ''} — action may be required`
+                          : `${winnerMessages.length} message${winnerMessages.length !== 1 ? 's' : ''} — all read`}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="text-blue-500 font-semibold text-sm group-hover:translate-x-1 transition-transform">
+                    View →
+                  </div>
+                </Link>
               </motion.div>
             )}
 
