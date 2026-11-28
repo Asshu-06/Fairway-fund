@@ -1,107 +1,188 @@
-# Digital Heroes Platform
+# ⛳ Fairway Fund
 
-A golf performance and charity draw platform built with React, Vite, and Supabase. This platform combines golf score tracking, monthly prize draws, and charitable giving into one seamless experience.
+> **Golf. Prizes. Purpose.**
+> A subscription platform where golfers track scores, compete in monthly prize draws, and give back to charities they care about.
 
-## 🎯 Project Overview
+---
 
-Digital Heroes is a subscription-driven web application that allows golfers to:
-- Track their golf scores in Stableford format
-- Participate in monthly prize draws
-- Support charities of their choice
-- Win cash prizes based on draw results
+## 🌟 What is Fairway Fund?
 
-### Key Features
+Fairway Fund is a full-stack web application that turns every round of golf into an opportunity to win prizes and support charity. Subscribers enter their Stableford scores each month, get entered into a prize draw, and direct a portion of every subscription to a charity of their choice.
 
-- **Subscription System**: Monthly and yearly plans with Stripe integration
-- **Score Management**: Track up to 5 golf scores with automatic rotation
-- **Draw Engine**: Random or algorithmic prize draws with multiple prize tiers
-- **Charity Integration**: Select and support partner charities
-- **Winner Verification**: Upload proof and admin verification workflow
-- **User Dashboard**: Comprehensive overview of scores, contributions, and winnings
-- **Admin Dashboard**: Full platform management and reporting
+No raffle tickets. No manual entries. Just golf — with a purpose.
+
+---
+
+## ✨ Core Features
+
+### 🏌️ Score Tracking
+- Enter up to **5 Stableford scores** (range: 1–45) per month
+- One score per date — no duplicates
+- Oldest score auto-replaced when the 5-score limit is reached
+- Full edit and delete support
+
+### 🎰 Monthly Prize Draws
+- **Two draw modes**: Pure random lottery or algorithmic (score-weighted)
+- **Three prize tiers**: 5-match (Jackpot), 4-match, 3-match
+- **Prize split**: 40% / 35% / 25% across tiers
+- Jackpot rolls over automatically if unclaimed
+- Multiple winners share the prize pool equally
+- Admin simulates draws before publishing results
+
+### ❤️ Charity System
+- Choose a charity at sign-up from a curated directory
+- Set your contribution percentage — minimum 10%, up to 100%
+- Charity contributions are independent of draw participation
+- Featured charity spotlight on the homepage
+
+### 🏆 Winner Verification
+- Winners upload proof screenshots directly in the app
+- Admin reviews, approves or rejects submissions
+- Payment tracked through `pending → paid` workflow
+- Full winnings history on the user dashboard
+
+### 👤 User Dashboard
+- Live subscription status
+- Score entry and management panel
+- Charity selection and contribution overview
+- Draw participation summary
+- Winnings history
+
+### 🔧 Admin Dashboard
+- Platform-wide statistics at a glance
+- User and subscription management
+- Draw creation, simulation, and publishing
+- Charity CRUD operations
+- Winner verification queue
+- Reports and analytics
+
+---
 
 ## 🛠️ Tech Stack
 
-- **Frontend**: React 18 + Vite
-- **Styling**: Tailwind CSS
-- **Animations**: Framer Motion
-- **State Management**: Zustand
-- **Backend**: Supabase (PostgreSQL + Auth)
-- **Payment**: Stripe
-- **Icons**: Lucide React
-- **Date Handling**: date-fns
+| Layer | Technology |
+|---|---|
+| Frontend | React 18 + Vite |
+| Styling | Tailwind CSS |
+| Animations | Framer Motion |
+| State Management | Zustand |
+| Backend / Database | Supabase (PostgreSQL) |
+| Authentication | Supabase Auth |
+| Payments | Razorpay |
+| Icons | Lucide React |
+| Date Utilities | date-fns |
 
-## 📋 Prerequisites
+---
 
-- Node.js (v18 or higher)
-- npm or yarn
-- Supabase account
-- Stripe account (for payments)
+## 🗄️ Database Schema
+
+| Table | Purpose |
+|---|---|
+| `profiles` | User profiles extending Supabase Auth |
+| `subscriptions` | Subscription plans, status, payment refs |
+| `golf_scores` | User scores (max 5 per user) |
+| `charities` | Partner charity directory |
+| `charity_contributions` | User → charity selections |
+| `draws` | Monthly draw configurations and results |
+| `draw_entries` | User participation records per draw |
+| `winners` | Prize winner records and verification state |
+
+All tables have **Row Level Security (RLS)** enabled.
+
+---
 
 ## 🚀 Getting Started
 
-### 1. Clone and Install
+### Prerequisites
+
+- Node.js v18+
+- npm or yarn
+- A [Supabase](https://supabase.com) project
+- A [Razorpay](https://razorpay.com) account (test keys work fine)
+
+### 1. Clone the repository
 
 ```bash
-# Navigate to project directory
-cd digital
+git clone https://github.com/Asshu-06/Fairway-fund.git
+cd Fairway-fund
+```
 
-# Install dependencies
+### 2. Install dependencies
+
+```bash
 npm install
 ```
 
-### 2. Set Up Supabase
+### 3. Configure environment variables
 
-1. Create a new project at [supabase.com](https://supabase.com)
-2. Go to SQL Editor and run the schema from `supabase/schema.sql`
-3. This will create all necessary tables, indexes, RLS policies, and seed data
-4. Copy your project URL and anon key from Settings > API
+Copy the example file and fill in your keys:
 
-### 3. Configure Environment Variables
-
-Create a `.env` file in the root directory:
+```bash
+cp .env.example .env
+```
 
 ```env
-# Supabase Configuration
 VITE_SUPABASE_URL=your_supabase_project_url
 VITE_SUPABASE_ANON_KEY=your_supabase_anon_key
-
-# Stripe Configuration
-VITE_STRIPE_PUBLIC_KEY=your_stripe_public_key
-
-# App Configuration
+VITE_RAZORPAY_KEY_ID=your_razorpay_key_id
 VITE_APP_URL=http://localhost:5173
 ```
 
-### 4. Run Development Server
+### 4. Set up the database
+
+1. Open your Supabase project → **SQL Editor**
+2. Run `supabase/schema.sql` — creates all tables, indexes, RLS policies, and seed data
+3. If needed, also run `supabase/schema_update.sql` for any additional migrations
+
+### 5. Start the development server
 
 ```bash
 npm run dev
 ```
 
-The application will be available at `http://localhost:5173`
+App runs at **http://localhost:5173**
+
+---
+
+## 👑 First Admin User
+
+1. Sign up through the app normally
+2. Go to **Supabase Dashboard → Table Editor → profiles**
+3. Find your user row and set `role` to `admin`
+4. Access the admin panel at `/admin`
+
+Alternatively, run this in the SQL Editor (replace the email):
+
+```sql
+UPDATE public.profiles SET role = 'admin' WHERE email = 'your@email.com';
+```
+
+---
 
 ## 📁 Project Structure
 
 ```
-digital/
+Fairway-fund/
 ├── src/
-│   ├── components/          # Reusable components
+│   ├── components/        # Reusable UI components
 │   │   ├── Navbar.jsx
 │   │   ├── Footer.jsx
 │   │   ├── DashboardLayout.jsx
 │   │   ├── AdminLayout.jsx
-│   │   ├── ProtectedRoute.jsx
-│   │   ├── AdminRoute.jsx
-│   │   ├── LoadingSpinner.jsx
 │   │   ├── ScoreEntryModal.jsx
-│   │   └── CharitySelectionModal.jsx
-│   ├── pages/               # Page components
+│   │   ├── CharitySelectionModal.jsx
+│   │   ├── ContactWinnerModal.jsx
+│   │   ├── RazorpayCheckout.jsx
+│   │   ├── ProtectedRoute.jsx
+│   │   └── AdminRoute.jsx
+│   ├── pages/             # Page-level components
 │   │   ├── HomePage.jsx
 │   │   ├── SignInPage.jsx
 │   │   ├── SignUpPage.jsx
-│   │   ├── CharitiesPage.jsx
 │   │   ├── DashboardPage.jsx
+│   │   ├── CharitiesPage.jsx
+│   │   ├── SubscribePage.jsx
+│   │   ├── MessagesPage.jsx
 │   │   └── admin/
 │   │       ├── AdminDashboard.jsx
 │   │       ├── AdminUsers.jsx
@@ -109,220 +190,89 @@ digital/
 │   │       ├── AdminCharities.jsx
 │   │       ├── AdminWinners.jsx
 │   │       └── AdminReports.jsx
-│   ├── stores/              # Zustand state management
+│   ├── stores/            # Zustand global state
 │   │   ├── authStore.js
 │   │   ├── scoresStore.js
 │   │   └── charitiesStore.js
-│   ├── lib/                 # Utilities and configs
-│   │   └── supabase.js
-│   ├── App.jsx              # Main app component
-│   ├── main.jsx            # Entry point
-│   └── index.css           # Global styles
-├── supabase/
-│   └── schema.sql          # Database schema
-├── index.html
+│   ├── lib/               # Core utilities
+│   │   ├── supabase.js        # Supabase client
+│   │   ├── drawEngine.js      # Draw logic and algorithms
+│   │   └── winnerVerification.js
+│   ├── App.jsx
+│   ├── main.jsx
+│   └── index.css
+├── supabase/              # SQL migration files
+│   ├── schema.sql
+│   ├── schema_update.sql
+│   └── ...
+├── public/
+├── .env.example
 ├── package.json
 ├── vite.config.js
 ├── tailwind.config.js
 └── README.md
 ```
 
-## 🗄️ Database Schema
+---
 
-### Core Tables
+## 🎨 Design
 
-- **profiles**: User profiles (extends Supabase auth)
-- **subscriptions**: User subscription management
-- **charities**: Partner charity directory
-- **charity_contributions**: User charity selections
-- **golf_scores**: Golf score tracking (max 5 per user)
-- **draws**: Monthly prize draw data
-- **winners**: Prize winner records
-- **draw_entries**: User participation in draws
+Fairway Fund deliberately avoids traditional golf website clichés — no fairways, no plaid, no country-club green. Instead the UI leads with community and charitable impact.
 
-### Key Features
-
-- Row Level Security (RLS) enabled on all tables
-- Automatic timestamp updates
-- Enforced 5-score maximum per user
-- Foreign key relationships
-- Indexed for performance
-
-## 👤 User Roles
-
-### Public Visitor
-- View platform overview
-- Explore charities
-- Sign up for account
-
-### Registered Subscriber
-- Manage profile and subscription
-- Enter and track golf scores
-- Select charity recipient
-- View participation and winnings
-- Upload winner verification
-
-### Administrator
-- Manage users and subscriptions
-- Configure and run draws
-- Manage charity listings
-- Verify winners and payouts
-- Access reports and analytics
-
-## 🎮 Usage Guide
-
-### For Users
-
-1. **Sign Up**
-   - Choose monthly (£10) or yearly (£100) plan
-   - Select your preferred charity
-   - Set contribution percentage (min 10%)
-
-2. **Enter Scores**
-   - Navigate to dashboard
-   - Click "Add Score"
-   - Enter Stableford score (1-45) and date
-   - Maximum 5 scores kept automatically
-
-3. **Participate in Draws**
-   - Automatic entry with active subscription
-   - Monthly draws on the 1st of each month
-   - Check dashboard for results
-
-4. **If You Win**
-   - Upload proof screenshot
-   - Wait for admin verification
-   - Receive prize payment
-
-### For Administrators
-
-1. **User Management**
-   - View all users and subscriptions
-   - Edit user details
-   - Manage subscription status
-
-2. **Run Draws**
-   - Configure draw type (random/algorithmic)
-   - Set draw date
-   - Simulate before publishing
-   - Publish results
-
-3. **Verify Winners**
-   - Review uploaded proofs
-   - Approve or reject submissions
-   - Mark payments as completed
-
-4. **Manage Charities**
-   - Add/edit charity details
-   - Set featured charities
-   - Update images and events
-
-## 🎨 Design Philosophy
-
-The platform deliberately avoids traditional golf website aesthetics. Instead, it focuses on:
-
-- **Modern, Clean Interface**: Minimal design with ample whitespace
-- **Emotion-Driven**: Leading with charitable impact and community
-- **Smooth Animations**: Framer Motion for polished interactions
-- **Accessible Colors**: Primary green and accent orange palette
-- **Mobile-First**: Fully responsive design
-
-## 🔒 Security
-
-- Row Level Security (RLS) on all Supabase tables
-- Role-based access control
-- Protected routes for authenticated users
-- Admin-only routes for administrative functions
-- Secure password requirements
-- Environment variable protection
-
-## 🚢 Deployment
-
-### Vercel Deployment
-
-1. Push code to GitHub repository
-2. Import project in Vercel
-3. Add environment variables
-4. Deploy
-
-### Supabase Configuration
-
-- Already configured with schema
-- Enable email auth in Supabase dashboard
-- Configure email templates
-- Set up storage buckets for images (if needed)
-
-## 📊 Prize Pool Logic
-
-### Distribution
-
-- 40% → 5-match winners (Jackpot, rolls over if unclaimed)
-- 35% → 4-match winners
-- 25% → 3-match winners
-
-### Calculation
-
-- Based on active subscriber count
-- Contribution per subscription: varies by plan
-- Automatic calculation and distribution
-- Multiple winners split prize equally
-
-## ❤️ Charity System
-
-### Features
-
-- Minimum 10% contribution required
-- Users can increase up to 100%
-- Independent of draw participation
-- Featured charity spotlight
-- Charity directory with search
-
-## 🧪 Testing Checklist
-
-- [ ] User signup and login
-- [ ] Subscription flow (monthly and yearly)
-- [ ] Score entry with validation
-- [ ] 5-score rolling logic
-- [ ] Draw system logic and simulation
-- [ ] Charity selection and contribution
-- [ ] Winner verification workflow
-- [ ] User dashboard functionality
-- [ ] Admin panel operations
-- [ ] Data accuracy across modules
-- [ ] Responsive design
-- [ ] Error handling and edge cases
-
-## 📝 Environment Variables
-
-Required environment variables:
-
-```
-VITE_SUPABASE_URL          # Your Supabase project URL
-VITE_SUPABASE_ANON_KEY     # Your Supabase anonymous key
-VITE_STRIPE_PUBLIC_KEY     # Your Stripe publishable key
-VITE_APP_URL               # Application URL
-```
-
-## 🤝 Contributing
-
-This is a sample assignment project for the Digital Heroes selection process.
-
-## 📄 License
-
-This project is created for evaluation purposes only.
-
-## 🔗 Links
-
-- **Website**: [digitalheroes.co.in](https://digitalheroes.co.in)
-- **Supabase**: [supabase.com](https://supabase.com)
-- **Stripe**: [stripe.com](https://stripe.com)
-
-## 📞 Support
-
-For questions or issues, contact: support@digitalheroes.co.in
+- **Color palette**: Growth green (#22c55e) + energetic orange (#f97316)
+- **Typography**: Clean sans-serif, ample whitespace
+- **Animations**: Smooth Framer Motion transitions, hover micro-interactions
+- **Layout**: Mobile-first, fully responsive across all breakpoints
 
 ---
 
-**Note**: This is a sample assignment document for full-stack development trainees during the selection process.
+## 🔒 Security
 
-Version 1.0 · March 2026
+- Row Level Security on every Supabase table
+- Users can only read and write their own data
+- Admin role verified server-side on every privileged query
+- Protected and admin-only routes enforced on the frontend
+- Input validation on all score and payment fields
+- Secrets stored in environment variables — never in code
+
+---
+
+## 💰 Prize Pool Logic
+
+```
+Active subscribers → Prize pool
+  ├── 40% → 5-match Jackpot  (rolls over if no winner)
+  ├── 35% → 4-match prize
+  └── 25% → 3-match prize
+
+Multiple winners at the same tier split the prize equally.
+```
+
+---
+
+## 🚢 Deployment
+
+### Vercel (recommended)
+
+1. Push to GitHub
+2. Import the repo in [Vercel](https://vercel.com)
+3. Add all environment variables from `.env`
+4. Deploy — Vercel handles the build automatically
+
+A `vercel.json` is included for SPA routing configuration.
+
+---
+
+## 🤝 Contributing
+
+Pull requests are welcome. For major changes, open an issue first to discuss what you'd like to change.
+
+---
+
+## 📄 License
+
+This project is for portfolio and evaluation purposes.
+
+---
+
+*Built with ❤️ — where every swing counts for something bigger.*
