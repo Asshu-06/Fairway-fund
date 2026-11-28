@@ -59,6 +59,27 @@ export default function SignInPage() {
               <p className="text-gray-500 text-sm">Sign in to your Digital Heroes account</p>
             </div>
 
+            {/* Demo Credentials */}
+            <div className="mb-6 p-4 bg-primary-50 border border-primary-200 rounded-xl">
+              <p className="text-xs font-semibold text-primary-700 uppercase tracking-wide mb-3">🎮 Demo Accounts — click to fill</p>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => { setEmail('demo@fairwayfund.com'); setPassword('Demo@1234') }}
+                  className="flex-1 text-xs bg-white border border-primary-300 text-primary-700 font-semibold rounded-lg px-3 py-2 hover:bg-primary-100 transition-colors"
+                >
+                  👤 User Login
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setEmail('admin@fairwayfund.com'); setPassword('Admin@1234') }}
+                  className="flex-1 text-xs bg-white border border-accent-300 text-accent-700 font-semibold rounded-lg px-3 py-2 hover:bg-accent-100 transition-colors"
+                >
+                  🔧 Admin Login
+                </button>
+              </div>
+            </div>
+
             {/* Error */}
             {error && (
               <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }}

@@ -57,6 +57,27 @@ export default function HomePage() {
     <div className="min-h-screen bg-gradient-to-br from-gray-50 via-white to-primary-50">
       <Navbar />
 
+      {/* Demo Credentials Banner */}
+      <div className="bg-gradient-to-r from-primary-600 to-accent-500 text-white py-3 px-4">
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-center gap-4 text-sm text-center">
+          <span className="font-semibold text-white/90 uppercase tracking-wide text-xs">🎮 Try the Demo</span>
+          <div className="flex flex-col sm:flex-row gap-4">
+            <div className="bg-white/20 rounded-lg px-4 py-1.5">
+              <span className="font-semibold">👤 User: </span>
+              <span className="font-mono">demo@fairwayfund.com</span>
+              <span className="mx-2 opacity-60">|</span>
+              <span className="font-mono">Demo@1234</span>
+            </div>
+            <div className="bg-white/20 rounded-lg px-4 py-1.5">
+              <span className="font-semibold">🔧 Admin: </span>
+              <span className="font-mono">admin@fairwayfund.com</span>
+              <span className="mx-2 opacity-60">|</span>
+              <span className="font-mono">Admin@1234</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
       {/* Hero Section */}
       <section className="relative overflow-hidden pt-20 pb-32 px-4">
         <div className="max-w-7xl mx-auto">
